@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FS Generator</title>
+<style>
+:root{
+  --bg:#f4f6fa; --panel:#ffffff; --ink:#1b2430; --muted:#5d6b7e; --line:#dfe4ec; --soft:#eef2f8;
+  --accent:#2457c5; --accent-ink:#ffffff; --accent-soft:#e4ecfb;
+  --err:#b42318; --err-bg:#fdecea; --warn:#9a6700; --warn-bg:#fff4d6; --ok:#16794c; --ok-bg:#e3f6ec; --info:#3b5ba5; --info-bg:#e9eefb;
+  --side:#14213d; --side-ink:#d6deee; --side-mut:#8fa0c0;
+}
+@media (prefers-color-scheme:dark){
+  :root{ --bg:#10151d; --panel:#18202b; --ink:#e7ecf3; --muted:#9aa8bb; --line:#2a3544; --soft:#1f2937;
+    --accent:#6c9bff; --accent-ink:#0b1220; --accent-soft:#1d2b47;
+    --err:#ff9a8f; --err-bg:#3a1d1a; --warn:#f2c96a; --warn-bg:#352a10; --ok:#6fd3a0; --ok-bg:#123324; --info:#9db8ff; --info-bg:#1b2742;
+    --side:#0b1220; }
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:14px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+button,input,select,textarea{font:inherit;color:inherit}
+.app{display:grid;grid-template-columns:236px 1fr;height:100vh}
+.side{background:var(--side);color:var(--side-ink);display:flex;flex-direction:column;padding:18px 14px}
+.brand{display:flex;gap:10px;align-items:center;padding:4px 6px 18px}
+.logo{width:36px;height:36px;border-radius:9px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:700}
+.brand b{display:block;color:#fff;font-size:15px}.brand small{color:var(--side-mut)}
+nav{display:flex;flex-direction:column;gap:4px}
+.step{display:flex;align-items:center;gap:10px;padding:10px 10px;border-radius:9px;border:0;background:none;color:var(--side-ink);text-align:left;cursor:pointer;width:100%}
+.step:hover:not(:disabled){background:rgba(255,255,255,.07)}
+.step.active{background:rgba(255,255,255,.14);color:#fff}
+.step:disabled{opacity:.45;cursor:not-allowed}
+.dot{width:24px;height:24px;border-radius:50%;border:1.5px solid var(--side-mut);display:grid;place-items:center;font-size:12px;flex:none}
+.step.done .dot{background:#2fa36b;border-color:#2fa36b;color:#fff}
+.step.active .dot{border-color:#fff;color:#fff}
+.step small{display:block;color:var(--side-mut);font-size:11.5px}
+.side-foot{margin-top:auto;display:flex;gap:6px;flex-direction:column}
+.link{background:none;border:0;color:var(--side-mut);text-align:left;padding:6px 8px;cursor:pointer;border-radius:6px}
+.link:hover{color:#fff;background:rgba(255,255,255,.07)}
+main{display:flex;flex-direction:column;min-width:0;height:100vh}
+#top{padding:12px 28px;border-bottom:1px solid var(--line);background:var(--panel);display:flex;gap:10px;align-items:center;min-height:52px;flex-wrap:wrap}
+.pill{display:inline-flex;gap:6px;align-items:center;padding:3px 10px;border-radius:99px;background:var(--soft);color:var(--muted);font-size:12.5px}
+.pill b{color:var(--ink);font-weight:600}
+#view{flex:1;overflow:auto;padding:26px 28px 40px}
+.page{max-width:1080px;margin:0 auto}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-bottom:16px}
+.card h2{font-size:15px;margin:0 0 12px;display:flex;align-items:center;gap:8px}
+.drop{border:2px dashed var(--line);border-radius:14px;background:var(--panel);padding:38px 20px;text-align:center;cursor:pointer;transition:.15s}
+.drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+.drop big{display:block;font-size:17px;font-weight:600;margin-bottom:4px}
+.drop span{color:var(--muted)}
+.btn{background:var(--accent);color:var(--accent-ink);border:0;border-radius:9px;padding:9px 16px;font-weight:600;cursor:pointer}
+.btn:hover:not(:disabled){filter:brightness(1.08)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.ghost{background:var(--soft);color:var(--ink);font-weight:500}
+.btn.small{padding:5px 10px;font-size:13px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.spacer{flex:1}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px 22px;margin-top:6px}
+.fact small{display:block;color:var(--muted);font-size:12px}
+.fact b{font-weight:600}
+.banner{border-radius:10px;padding:10px 14px;margin-bottom:14px;display:flex;gap:10px;align-items:flex-start}
+.banner.err{background:var(--err-bg);color:var(--err)}.banner.warn{background:var(--warn-bg);color:var(--warn)}
+.banner.ok{background:var(--ok-bg);color:var(--ok)}.banner.info{background:var(--info-bg);color:var(--info)}
+.chips{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.chip{border-radius:12px;padding:10px 16px;min-width:130px;border:1px solid transparent}
+.chip b{font-size:22px;display:block;line-height:1.1}.chip span{font-size:12.5px}
+.chip.err{background:var(--err-bg);color:var(--err)}.chip.warn{background:var(--warn-bg);color:var(--warn)}.chip.info{background:var(--info-bg);color:var(--info)}
+.chip.neutral{background:var(--panel);border-color:var(--line);color:var(--ink)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.tab{background:none;border:0;padding:9px 14px;border-bottom:2px solid transparent;color:var(--muted);cursor:pointer;font-weight:500}
+.tab.active{color:var(--accent);border-color:var(--accent)}
+.tools{display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+input[type=text],input[type=date],input[type=search],select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+input:disabled{background:var(--soft);color:var(--muted)}
+.tools input[type=search]{max-width:280px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg button{border:0;background:var(--panel);padding:6px 12px;cursor:pointer;color:var(--muted)}
+.seg button.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+table{width:100%;border-collapse:collapse}
+.tbl{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+th{background:var(--soft);text-align:left;font-weight:600;font-size:12.5px;color:var(--muted);padding:8px 12px;position:sticky;top:0}
+td{padding:7px 12px;border-top:1px solid var(--line);vertical-align:top}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{max-height:60vh;overflow:auto}
+.badge{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11.5px;font-weight:600}
+.badge.error{background:var(--err-bg);color:var(--err)}.badge.warning{background:var(--warn-bg);color:var(--warn)}.badge.info{background:var(--info-bg);color:var(--info)}
+code{font:12px ui-monospace,Consolas,monospace;color:var(--muted)}
+tr.grp td{font-weight:600;background:color-mix(in srgb,var(--soft) 55%,transparent)}
+.tog{display:inline-block;width:20px;text-align:center;cursor:pointer;color:var(--muted);user-select:none}
+.flag{display:inline-block;width:8px;height:8px;border-radius:50%;margin-left:8px;vertical-align:middle}
+.flag.error{background:var(--err)}.flag.warning{background:#e0a100}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 18px}
+.f label{display:block;font-weight:600;font-size:13px;margin-bottom:4px}
+.f .hint{color:var(--muted);font-size:12px;margin-top:3px}
+.msg{font-size:12.5px;margin-top:3px;min-height:0}
+.msg.error{color:var(--err)}.msg.warning{color:var(--warn)}
+.span2{grid-column:1/-1}
+.sigrow{display:flex;gap:8px;align-items:center}
+.sigrow .btn{white-space:nowrap}
+.sigrow input{min-width:0}
+.tag{font-size:11.5px;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.tag.def{background:var(--ok-bg);color:var(--ok)}.tag.chg{background:var(--warn-bg);color:var(--warn)}
+.tag.must{background:var(--err-bg);color:var(--err)}
+.stepper{display:inline-flex;align-items:center;gap:8px}
+.stepper button{width:28px;height:28px;border-radius:7px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-size:16px}
+.people{display:grid;gap:8px;margin-top:10px}
+.person{display:grid;grid-template-columns:28px 1fr 170px;gap:8px;align-items:start}
+.person.one{grid-template-columns:28px 1fr}
+.person .n{color:var(--muted);padding-top:9px;text-align:center}
+.bar{position:sticky;bottom:-40px;margin:18px -28px -40px;padding:12px 28px;background:var(--panel);border-top:1px solid var(--line);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.check{display:flex;gap:12px;align-items:flex-start;padding:11px 0;border-top:1px solid var(--line)}
+.check:first-child{border-top:0}
+.ico{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:13px;flex:none;font-weight:700}
+.ico.ok{background:var(--ok-bg);color:var(--ok)}.ico.bad{background:var(--err-bg);color:var(--err)}.ico.warn{background:var(--warn-bg);color:var(--warn)}.ico.wait{background:var(--soft);color:var(--muted)}
+#modal .shade{position:fixed;inset:0;background:rgba(10,16,28,.55);display:grid;place-items:center;z-index:20}
+#modal .box{background:var(--panel);border-radius:14px;padding:22px;width:min(460px,92vw);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+#toast{position:fixed;right:22px;top:64px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;opacity:0;transform:translateY(10px);transition:.2s;pointer-events:none;z-index:30}
+#toast.show{opacity:1;transform:none}
+.spin{width:18px;height:18px;border:3px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:s .8s linear infinite;display:inline-block;vertical-align:middle}
+@keyframes s{to{transform:rotate(360deg)}}
+.muted{color:var(--muted)}
+.notes{background:var(--soft);border-radius:8px;padding:10px 12px;max-height:190px;overflow:auto;white-space:pre-wrap;font-size:12.5px;margin:8px 0 12px}
+.bad{color:var(--err)}
+.okc{color:var(--ok)}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><div class="logo">FS</div><div><b>FS Generator</b><small>Version __VERSION__</small></div></div>
+    <nav id="nav"></nav>
+    <div class="side-foot">
+      <button class="link" id="btnUpdates">⟳ Updates</button>
+      <button class="link" id="btnDefaults">⚙ My CA details</button>
+      <button class="link" id="btnQuit">⏻ Quit</button>
+    </div>
+  </aside>
+  <main>
+    <header id="top"></header>
+    <section id="view"></section>
+  </main>
+</div>
+<div id="modal"></div>
+<div id="toast"></div>
+
+<script>
+const TOKEN = "__TOKEN__";
+const STEPS = [
+  {id:"import",  label:"Import",          sub:"Trial balance file"},
+  {id:"review",  label:"Review",          sub:"Checks and ledgers"},
+  {id:"client",  label:"Client details",  sub:"Company, CA, directors"},
+  {id:"generate",label:"Generate",        sub:"Statements"},
+];
+const S = {step:"import", imp:null, sel:{sheet:"", reader:""}, busy:false,
+           profile:null, defaults:{ca_name:"",frn:"",m_no:""}, pissues:[], fy:"", clients:[],
+           tab:"checks", filter:"all", q:"", tq:"", open:new Set(), dirty:false,
+           upd:{status:null,res:null,msg:"",busy:false,installed:null}, updAvail:null};
+
+/* ---------- helpers ---------- */
+function h(tag, attrs, ...kids){
+  const el = document.createElement(tag);
+  for (const [k,v] of Object.entries(attrs||{})){
+    if (v === false || v == null) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (["value","checked","disabled","selected"].includes(k)) el[k] = v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat(Infinity)){
+    if (kid == null || kid === false) continue;
+    el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+const $ = (s, el=document) => el.querySelector(s);
+const money = n => n ? n.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}) : "–";
+const pl = (n, w) => n+" "+w+(n===1?"":"s");
+const dmy = iso => iso ? iso.split("-").reverse().join("-") : "";
+async function api(path, opts={}){
+  opts.headers = Object.assign({"X-Token":TOKEN}, opts.headers||{});
+  const r = await fetch(path, opts);
+  let data = {};
+  try { data = await r.json(); } catch(e) {}
+  if (!r.ok && !data.error) data.error = "Request failed ("+r.status+")";
+  return data;
+}
+const post = (path, body) => api(path, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body||{})});
+function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toast.t); toast.t=setTimeout(()=>t.classList.remove("show"),2600); }
+function debounce(fn, ms){ let t; return (...a)=>{ clearTimeout(t); t=setTimeout(()=>fn(...a), ms); }; }
+
+/* ---------- shell ---------- */
+function stepDone(id){
+  if (id==="import") return !!(S.imp && S.imp.ok);
+  if (id==="review") return !!(S.imp && S.imp.ok && S.imp.counts.error===0);
+  if (id==="client") return !!S.profile && !S.pissues.some(i=>i.level==="error");
+  return false;
+}
+function renderNav(){
+  const nav = $("#nav"); nav.replaceChildren();
+  STEPS.forEach((s,i)=>{
+    const locked = s.id==="review" && !(S.imp && S.imp.ok);
+    nav.append(h("button",{class:"step"+(S.step===s.id?" active":"")+(stepDone(s.id)?" done":""), disabled:locked,
+      onclick:()=>go(s.id)},
+      h("span",{class:"dot"}, stepDone(s.id)?"✓":i+1),
+      h("span",{}, s.label, h("small",{}, s.sub))));
+  });
+}
+function renderTop(){
+  const t = $("#top"); t.replaceChildren();
+  if (S.imp && S.imp.ok){
+    t.append(h("span",{class:"pill"},"File ",h("b",{},S.imp.file)));
+    const co = (S.profile && S.profile.company) || S.imp.meta.company;
+    if (co) t.append(h("span",{class:"pill"},"Company ",h("b",{},co)));
+    if (S.fy) t.append(h("span",{class:"pill"},"FY ",h("b",{},S.fy)));
+  } else t.append(h("span",{class:"muted"},"No trial balance imported yet"));
+  if (S.updAvail){ t.append(h("span",{class:"spacer"}), h("button",{class:"btn small",onclick:openUpdates},"Update "+S.updAvail+" available")); }
+}
+async function go(step){
+  S.step = step;
+  if (step==="client" || step==="generate") await ensureProfile();
+  render();
+}
+function render(){
+  renderNav(); renderTop();
+  const v = $("#view"); v.replaceChildren();
+  ({import:viewImport, review:viewReview, client:viewClient, generate:viewGenerate})[S.step](v);
+}
+
+/* ---------- 1. import ---------- */
+async function uploadFile(file){
+  if (!file) return;
+  S.busy = true; render();
+  S.imp = await api("/api/import",{method:"POST",headers:{"X-Filename":encodeURIComponent(file.name)},body:file});
+  S.profile = null; S.pissues = []; S.fy = "";
+  if (S.imp.chosen) S.sel = {sheet:S.imp.chosen.sheet, reader:S.imp.chosen.reader};
+  S.busy = false;
+  if (S.imp.ok){ await ensureProfile(); }
+  render();
+}
+async function reread(){
+  S.busy = true; render();
+  S.imp = await post("/api/reread", S.sel);
+  if (S.imp.chosen) S.sel = {sheet:S.imp.chosen.sheet, reader:S.imp.chosen.reader};
+  S.profile = null;
+  S.busy = false;
+  if (S.imp.ok) await ensureProfile();
+  render();
+}
+function viewImport(v){
+  const page = h("div",{class:"page"});
+  page.append(h("h1",{},"Import trial balance"),
+    h("p",{class:"sub"},"Choose the Excel or CSV file exported from Tally. The file is read on this computer only."));
+  const input = h("input",{type:"file",accept:".xlsx,.xlsm,.csv,.xls",style:"display:none",
+    onchange:e=>uploadFile(e.target.files[0])});
+  const drop = h("div",{class:"drop",onclick:()=>input.click(),
+      ondragover:e=>{e.preventDefault();drop.classList.add("over");},
+      ondragleave:()=>drop.classList.remove("over"),
+      ondrop:e=>{e.preventDefault();drop.classList.remove("over");uploadFile(e.dataTransfer.files[0]);}},
+    h("big",{}, S.imp && S.imp.file ? "Choose a different file" : "Click to choose a file, or drop it here"),
+    h("span",{},"Supported: .xlsx, .xlsm, .csv"), input);
+  page.append(drop);
+  if (S.busy) page.append(h("p",{style:"margin-top:18px"},h("span",{class:"spin"})," Reading the file…"));
+  else if (S.imp) page.append(importResult());
+  v.append(page);
+}
+function pickers(imp){
+  const sheetSel = h("select",{onchange:e=>{S.sel.sheet=e.target.value; reread();}},
+    (imp.sheets||[]).map(s=>h("option",{value:s,selected:s===S.sel.sheet},s)));
+  const readSel = h("select",{onchange:e=>{S.sel.reader=e.target.value; reread();}},
+    (imp.readers||[]).map(r=>h("option",{value:r.name,selected:r.name===S.sel.reader},r.label)));
+  return h("div",{class:"form-grid",style:"margin-top:12px"},
+    h("div",{class:"f"},h("label",{},"Sheet"),sheetSel),
+    h("div",{class:"f"},h("label",{},"Format"),readSel));
+}
+function importResult(){
+  const imp = S.imp;
+  if (!imp.ok){
+    return h("div",{class:"card",style:"margin-top:18px"},
+      h("div",{class:"banner err"},"⚠ ",imp.error),
+      imp.sheets && imp.sheets.length ? [h("div",{class:"muted"},"If you know which sheet and format it is, choose them to try again:"), pickers(imp)] : null);
+  }
+  const m = imp.meta, c = imp.chosen;
+  const card = h("div",{class:"card",style:"margin-top:18px"});
+  card.append(h("h2",{},h("span",{class:"ico ok"},"✓"),"Trial balance read"));
+  if (imp.ambiguous) card.append(h("div",{class:"banner warn"},"More than one sheet looks like a trial balance. Check the sheet below is the right one."));
+  card.append(h("div",{class:"muted"},"Detected: ",c.reader_label," · sheet ",c.sheet," · confidence ",Math.round(c.score*100),"%"));
+  card.append(pickers(imp));
+  card.append(h("div",{class:"facts",style:"margin-top:18px"},
+    fact("Company", m.company || "Not in file – enter later"),
+    fact("Period", m.period_start ? dmy(m.period_start)+" to "+dmy(m.period_end) : "Not in file – enter later"),
+    fact("Rows", m.rows+" ("+m.groups+" groups, "+m.ledgers+" ledgers)"),
+    fact("Opening balances", m.has_opening?"Yes":"No"),
+    fact("Period debit / credit", m.has_movement?"Yes":"No"),
+    fact("Party-wise debtors / creditors", Object.keys(m.party_detail).length ? Object.entries(m.party_detail).map(([k,v])=>k.replace("Sundry ","")+": "+(v?"listed":"total only")).join(" · ") : "n/a"),
+    fact("Ledgers add up to", "Dr "+money(imp.ledger_totals.dr)+"  /  Cr "+money(imp.ledger_totals.cr))));
+  const n = imp.counts;
+  card.append(h("div",{class:"row",style:"margin-top:18px"},
+    n.error? h("span",{class:"badge error"},pl(n.error,"error")):h("span",{class:"badge info"},"No errors"),
+    h("span",{class:"badge warning"},pl(n.warning,"warning")), h("span",{class:"badge info"},pl(n.info,"note")),
+    h("span",{class:"spacer"}),
+    h("button",{class:"btn",onclick:()=>go("review")},"Review checks →")));
+  return card;
+}
+const fact = (k,v)=>h("div",{class:"fact"},h("small",{},k),h("b",{},v));
+
+/* ---------- 2. review ---------- */
+function rowIssueMap(){
+  const m = new Map();
+  for (const i of S.imp.issues){
+    if (!i.row || i.severity==="info") continue;
+    const cur = m.get(i.row) || {sev:"warning", msgs:[]};
+    if (i.severity==="error") cur.sev = "error";
+    cur.msgs.push(i.message); m.set(i.row, cur);
+  }
+  return m;
+}
+function viewReview(v){
+  const imp = S.imp, n = imp.counts;
+  const page = h("div",{class:"page"});
+  page.append(h("h1",{},"Review"),h("p",{class:"sub"},"Problems in the trial balance are listed here before anything is generated."));
+  page.append(h("div",{class:"chips"},
+    h("div",{class:"chip err"},h("b",{},n.error),h("span",{},"Errors")),
+    h("div",{class:"chip warn"},h("b",{},n.warning),h("span",{},"Warnings")),
+    h("div",{class:"chip info"},h("b",{},n.info),h("span",{},"Notes")),
+    h("div",{class:"chip neutral"},h("b",{style:"font-size:15px"},"Dr "+money(imp.ledger_totals.dr)),h("span",{},"Ledger debits")),
+    h("div",{class:"chip neutral"},h("b",{style:"font-size:15px"},"Cr "+money(imp.ledger_totals.cr)),h("span",{},"Ledger credits"))));
+  const tabs = h("div",{class:"tabs"});
+  [["checks","Checks ("+imp.issues.length+")"],["ledgers","Ledgers ("+imp.meta.rows+")"],["groups","Main groups"]].forEach(([id,label])=>
+    tabs.append(h("button",{class:"tab"+(S.tab===id?" active":""),onclick:()=>{S.tab=id;render();}},label)));
+  page.append(tabs);
+  page.append(({checks:tabChecks,ledgers:tabLedgers,groups:tabGroups})[S.tab]());
+  page.append(h("div",{class:"row",style:"margin-top:16px"},
+    h("a",{class:"btn ghost small",href:"/api/export/issues.csv?t="+TOKEN},"Download checks (CSV)"),
+    h("a",{class:"btn ghost small",href:"/api/export/tb.json?t="+TOKEN},"Download standard data (JSON)"),
+    h("span",{class:"spacer"}),
+    h("button",{class:"btn",onclick:()=>go("client")},"Next: Client details →")));
+  v.append(page);
+}
+function tabChecks(){
+  const imp = S.imp, wrap = h("div");
+  const mk = (id,label)=>h("button",{class:S.filter===id?"on":"",onclick:()=>{S.filter=id;render();}},label);
+  wrap.append(h("div",{class:"tools"},
+    h("div",{class:"seg"},mk("all","All"),mk("error","Errors"),mk("warning","Warnings"),mk("info","Notes")),
+    h("input",{type:"search",placeholder:"Search checks…",value:S.q,oninput:debounce(e=>{S.q=e.target.value;render();$("#view input[type=search]")?.focus();},250)})));
+  const q = S.q.toLowerCase();
+  const items = imp.issues.filter(i=>(S.filter==="all"||i.severity===S.filter) && (!q||(i.message+i.code).toLowerCase().includes(q)));
+  if (!items.length) return h("div",{class:"card muted"},imp.issues.length?"Nothing matches this filter.":"No problems found.");
+  wrap.append(h("div",{class:"tbl scroll"},h("table",{},
+    h("thead",{},h("tr",{},h("th",{style:"width:90px"},"Level"),h("th",{style:"width:190px"},"Check"),h("th",{},"What was found"),h("th",{class:"num",style:"width:70px"},"Row"))),
+    h("tbody",{},items.map(i=>h("tr",{},
+      h("td",{},h("span",{class:"badge "+i.severity},({error:"Error",warning:"Warning",info:"Note"})[i.severity])),
+      h("td",{},h("code",{},i.code)), h("td",{},i.message), h("td",{class:"num"},i.row||"")))))));
+  return wrap;
+}
+function tabLedgers(){
+  const tree = S.imp.tree, kids = new Map(), byId = new Map(tree.map(r=>[r.id,r]));
+  tree.forEach(r=>{ const k=r.parent==null?-1:r.parent; if(!kids.has(k)) kids.set(k,[]); kids.get(k).push(r); });
+  const issues = rowIssueMap(), q = S.tq.toLowerCase();
+  const matchIds = new Set();
+  if (q){ tree.forEach(r=>{ if (r.name.toLowerCase().includes(q)){ let p=r; while(p){ matchIds.add(p.id); p = p.parent==null?null:byId.get(p.parent);} } }); }
+  const rows = [];
+  (function walk(parent){
+    for (const r of kids.get(parent)||[]){
+      if (q && !matchIds.has(r.id)) continue;
+      rows.push(r);
+      if (r.kids && (q || S.open.has(r.id))) walk(r.id);
+    }
+  })(-1);
+  const wrap = h("div");
+  wrap.append(h("div",{class:"tools"},
+    h("input",{type:"search",placeholder:"Find a ledger or group…",value:S.tq,oninput:debounce(e=>{S.tq=e.target.value;render();const i=$("#view input[type=search]");i&&(i.focus(),i.setSelectionRange(99,99));},250)}),
+    h("button",{class:"btn ghost small",onclick:()=>{tree.forEach(r=>{if(r.kids&&r.level<2)S.open.add(r.id);});render();}},"Expand main groups"),
+    h("button",{class:"btn ghost small",onclick:()=>{S.open.clear();render();}},"Collapse all"),
+    h("span",{class:"muted"},"Red and amber dots mark rows with checks.")));
+  wrap.append(h("div",{class:"tbl scroll"},h("table",{},
+    h("thead",{},h("tr",{},h("th",{},"Group / ledger"),h("th",{class:"num",style:"width:150px"},"Closing Dr"),h("th",{class:"num",style:"width:150px"},"Closing Cr"),h("th",{class:"num",style:"width:70px"},"Row"))),
+    h("tbody",{},rows.map(r=>{
+      const fl = issues.get(r.row);
+      const open = q || S.open.has(r.id);
+      return h("tr",{class:r.group?"grp":""},
+        h("td",{style:"padding-left:"+(12+r.level*22)+"px"},
+          r.kids ? h("span",{class:"tog",onclick:()=>{open&&!q?S.open.delete(r.id):S.open.add(r.id);render();}},open?"▾":"▸") : h("span",{class:"tog"}),
+          r.name, fl?h("span",{class:"flag "+fl.sev,title:fl.msgs.join("\n")}):null),
+        h("td",{class:"num"},money(r.dr)),h("td",{class:"num"},money(r.cr)),h("td",{class:"num"},r.row));
+    })))));
+  return wrap;
+}
+function tabGroups(){
+  const g = S.imp.groups;
+  return h("div",{class:"tbl"},h("table",{},
+    h("thead",{},h("tr",{},h("th",{},"Main group"),h("th",{class:"num"},"Closing Dr"),h("th",{class:"num"},"Closing Cr"),h("th",{class:"num"},"Items"))),
+    h("tbody",{},g.map(x=>h("tr",{},h("td",{},x.name),h("td",{class:"num"},money(x.dr)),h("td",{class:"num"},money(x.cr)),h("td",{class:"num"},x.children))),
+      h("tr",{class:"grp"},h("td",{},"Total of main groups"),h("td",{class:"num"},money(g.reduce((a,x)=>a+x.dr,0))),h("td",{class:"num"},money(g.reduce((a,x)=>a+x.cr,0))),h("td",{})))));
+}
+
+/* ---------- 3. client details ---------- */
+async function ensureProfile(){
+  if (S.profile) return;
+  const r = await api("/api/profile");
+  if (r.profile){ S.profile = r.profile; S.defaults = r.defaults; S.pissues = r.issues; S.fy = r.fy_label; }
+}
+const validate = debounce(async()=>{
+  const r = await post("/api/profile/validate",{profile:S.profile});
+  if (r.issues){ S.pissues = r.issues; S.fy = r.fy_label; paintIssues(); renderTop(); renderNav(); }
+}, 300);
+function touch(){ S.dirty = true; validate(); const b=$("#saveBtn"); if(b) b.classList.remove("ghost"); }
+function dirNums(){ let n=0; return S.profile.directors.map(d=>(d.name.trim()||d.din.trim())?++n:0); }
+function paintIssues(){
+  document.querySelectorAll(".msg[data-f]").forEach(el=>{
+    const f = el.dataset.f, its = S.pissues.filter(i=>i.field===f);
+    el.replaceChildren(); el.className = "msg"+(its.length?" "+(its.some(i=>i.level==="error")?"error":"warning"):"");
+    its.forEach(i=>el.append(h("div",{},i.message)));
+  });
+  const nums = S.profile ? dirNums() : [];
+  document.querySelectorAll(".msg[data-d]").forEach(el=>{
+    const its = S.pissues.filter(i=>i.field==="directors."+nums[+el.dataset.d]);
+    el.replaceChildren(); el.className = "msg"+(its.length?" error":"");
+    its.forEach(i=>el.append(h("div",{},i.message)));
+  });
+  const bar = $("#clientStatus");
+  if (bar){
+    const errs = S.pissues.filter(i=>i.level==="error").length, w = S.pissues.filter(i=>i.level==="warning").length;
+    bar.replaceChildren(...[errs ? h("span",{class:"badge error"},errs+" to fix") : h("span",{class:"badge info"},"All required details present"),
+      w ? h("span",{class:"badge warning"},w+" to check") : null].filter(Boolean));
+  }
+}
+function input(key, label, o={}){
+  const P = S.profile;
+  const el = o.area ? h("textarea",{rows:2,value:P[key]}) : h("input",{type:o.type||"text",value:P[key],placeholder:o.ph||"",maxlength:o.max});
+  el.addEventListener("input",()=>{
+    if (o.upper){ const pos = el.selectionStart; el.value = el.value.toUpperCase(); el.setSelectionRange(pos,pos); }
+    P[key] = el.value; touch(); });
+  return h("div",{class:"f"+(o.span?" span2":"")},h("label",{},label),el,
+    o.hint?h("div",{class:"hint"},o.hint):null, h("div",{class:"msg","data-f":key}));
+}
+function sigField(key,label){
+  const P = S.profile, over = !!P.overrides[key], def = S.defaults[key] || "";
+  if (!over) P[key] = def;
+  const el = h("input",{type:"text",value:P[key],disabled:!over});
+  el.addEventListener("input",()=>{P[key]=el.value; touch();});
+  const tag = !def && !over ? h("span",{class:"tag must"},"No default set")
+            : over ? h("span",{class:"tag chg"},"Changed for this client") : h("span",{class:"tag def"},"Default");
+  const toggle = h("button",{class:"btn ghost small",onclick:()=>{
+      if (over){ delete P.overrides[key]; P[key]=S.defaults[key]||""; } else { P.overrides[key]=true; }
+      touch(); renderSignatory(); }}, over?"Use default":"Change");
+  return h("div",{class:"f"},h("label",{},label),h("div",{class:"sigrow"},el,toggle),
+    h("div",{style:"margin-top:4px"},tag), h("div",{class:"msg","data-f":key}));
+}
+function renderSignatory(){
+  const box = $("#sigBox"); if (!box) return;
+  box.replaceChildren(sigField("ca_name","CA name"),sigField("frn","FRN"),sigField("m_no","Membership number"));
+  paintIssues();
+}
+function peopleCard(title, key, o){
+  const P = S.profile, list = P[key];
+  const count = h("b",{}, list.length), rowsBox = h("div",{class:"people"});
+  const draw = ()=>{
+    count.textContent = list.length; rowsBox.replaceChildren();
+    const nums = key==="directors" ? dirNums() : null;
+    list.forEach((item,i)=>{
+      const nameIn = h("input",{type:"text",placeholder:o.namePh,value:key==="directors"?item.name:item});
+      nameIn.addEventListener("input",()=>{ if(key==="directors") item.name=nameIn.value; else list[i]=nameIn.value; touch(); });
+      const row = h("div",{class:"person"+(key==="directors"?"":" one")}, h("span",{class:"n"},i+1),
+        h("div",{},nameIn, key==="directors" ? h("div",{class:"msg","data-d":i}) : h("div",{class:"msg","data-f":key+"."+i})));
+      if (key==="directors"){
+        const din = h("input",{type:"text",placeholder:"DIN (8 digits)",maxlength:8,value:item.din});
+        din.addEventListener("input",()=>{ item.din=din.value.replace(/\D/g,""); din.value=item.din; touch(); });
+        row.append(din);
+      }
+      rowsBox.append(row);
+    });
+    paintIssues();
+  };
+  const add = ()=>{ list.push(key==="directors"?{name:"",din:""}:""); draw(); touch(); };
+  const del = ()=>{ if(list.length>o.min){ list.pop(); draw(); touch(); } };
+  const card = h("div",{class:"card"},
+    h("h2",{},title,h("span",{class:"spacer"}),
+      h("span",{class:"stepper"},h("span",{class:"muted"},o.countLabel),h("button",{onclick:del,title:"Remove last"},"−"),count,h("button",{onclick:add,title:"Add one"},"+"))),
+    o.hint?h("div",{class:"muted",style:"margin-bottom:6px"},o.hint):null,
+    h("div",{class:"msg","data-f":key}), rowsBox);
+  draw(); return card;
+}
+function viewClient(v){
+  const P = S.profile;
+  const page = h("div",{class:"page"});
+  page.append(h("h1",{},"Client details"),h("p",{class:"sub"},"Details the trial balance cannot supply. Anything the file already said is filled in for you."));
+  if (!S.defaults.ca_name && !S.defaults.frn && !S.defaults.m_no)
+    page.append(h("div",{class:"banner info"},"Set your CA details once and every client will start with them. ",
+      h("button",{class:"btn small",onclick:openDefaults},"Set my CA details")));
+
+  page.append(h("div",{class:"card"},h("h2",{},"Company"),h("div",{class:"form-grid"},
+    input("company","Company name"),
+    input("cin","CIN",{upper:true,max:21,ph:"U12345DL2024PTC123456"}),
+    input("address","Registered office address",{area:true,span:true}),
+    input("city","City"),
+    input("fy_start","Financial year starts",{type:"date"}),
+    input("fy_end","Financial year ends",{type:"date",hint:S.fy?"Financial year "+S.fy:""}))));
+
+  const sig = h("div",{class:"card"},h("h2",{},"Chartered accountant",h("span",{class:"spacer"}),
+      h("button",{class:"btn ghost small",onclick:openDefaults},"Edit my defaults")),
+    h("div",{class:"form-grid",id:"sigBox"}),
+    h("div",{class:"form-grid",style:"margin-top:14px"},
+      input("udin","UDIN (different for every client)",{upper:true,max:18,ph:"18 letters and digits",hint:"Printed on every page of this client’s set. It is never carried over from another client."}),
+      input("sign_place","Place of signing"),
+      input("sign_date","Date of signing",{type:"date"})));
+  page.append(sig);
+  page.append(peopleCard("Directors","directors",{min:1,countLabel:"Number",namePh:"Director name",hint:"A private company needs at least two."}));
+  page.append(peopleCard("Shareholders","shareholders",{min:1,countLabel:"Number",namePh:"Shareholder name",hint:"Names come from the capital ledgers in the trial balance where possible. Edit if needed."}));
+  page.append(peopleCard("Related parties","related_parties",{min:0,countLabel:"Number",namePh:"Party name",hint:"Parties to be named in the related-party note. Add as many rows as needed."}));
+
+  const clientSel = h("select",{style:"max-width:260px"},h("option",{value:""},"Open a saved client…"),
+    S.clients.map(c=>h("option",{value:c.file},c.company+" · "+(c.fy_start||"").slice(0,4)+" ("+c.modified+")")));
+  clientSel.addEventListener("change",async()=>{
+    if(!clientSel.value) return;
+    const r = await post("/api/clients/load",{file:clientSel.value});
+    if (r.profile){ S.profile=r.profile; S.defaults=r.defaults; S.pissues=r.issues; S.fy=r.fy_label; S.dirty=false; render(); toast("Client opened"); }
+    else toast(r.error||"Could not open");
+  });
+  page.append(h("div",{class:"bar"},
+    h("span",{id:"clientStatus"}), h("span",{class:"spacer"}), S.clients.length?clientSel:null,
+    h("button",{class:"btn ghost",id:"saveBtn",onclick:saveClient},"Save client"),
+    h("button",{class:"btn",onclick:()=>go("generate")},"Next: Generate →")));
+  v.append(page);
+  renderSignatory(); paintIssues();
+}
+async function saveClient(){
+  const r = await post("/api/profile/save",{profile:S.profile});
+  if (r.saved){ S.clients=r.clients; S.pissues=r.issues; S.dirty=false; paintIssues(); toast("Saved: "+r.saved); }
+  else toast(r.error||"Could not save");
+}
+function openDefaults(){
+  const d = Object.assign({}, S.defaults);
+  const f = (k,l,ph)=>h("div",{class:"f",style:"margin-bottom:12px"},h("label",{},l),
+    h("input",{type:"text",value:d[k]||"",placeholder:ph,oninput:e=>{d[k]=e.target.value;}}));
+  const m = $("#modal"); m.replaceChildren(h("div",{class:"shade",onclick:e=>{if(e.target.classList.contains("shade"))m.replaceChildren();}},
+    h("div",{class:"box"},h("h2",{style:"margin:0 0 4px"},"My CA details"),
+      h("p",{class:"muted",style:"margin:0 0 14px"},"Used for every new client. You can still change them for one client. Clients you have already saved keep what they had."),
+      f("ca_name","CA name","Name as it should appear"), f("frn","Firm registration number (FRN)",""), f("m_no","Membership number",""),
+      h("div",{class:"row",style:"justify-content:flex-end"},
+        h("button",{class:"btn ghost",onclick:()=>m.replaceChildren()},"Cancel"),
+        h("button",{class:"btn",onclick:async()=>{
+          const r = await post("/api/settings",{signatory:d});
+          if (r.settings){ S.defaults=r.settings.signatory;
+            if (S.profile) for (const k of ["ca_name","frn","m_no"]) if(!S.profile.overrides[k]) S.profile[k]=S.defaults[k];
+            m.replaceChildren(); toast("Saved"); if (S.profile) validate(); render(); }
+        }},"Save")))));
+}
+
+/* ---------- updates ---------- */
+async function openUpdates(){
+  S.upd.status = await api("/api/update/status");
+  S.upd.msg = ""; drawUpdates();
+}
+async function doCheck(){
+  const u = S.upd; u.busy = true; u.msg = ""; u.res = null; drawUpdates();
+  const r = await post("/api/update/check",{repo:u.status.repo||""});
+  u.busy = false; u.res = r;
+  S.updAvail = (r.ok && r.available) ? r.latest : null;
+  if (r.ok) u.status.pending = r.pending;
+  drawUpdates(); renderTop();
+}
+async function doInstall(){
+  const u = S.upd; u.busy = true; u.msg = ""; drawUpdates();
+  const r = await post("/api/update/install");
+  u.busy = false;
+  if (r.ok){ u.installed = r.version; S.updAvail = null; renderTop(); } else u.msg = r.error || "Could not install the update.";
+  drawUpdates();
+}
+async function doRestart(){
+  await post("/api/update/restart");
+  document.body.innerHTML = '<div style="padding:60px;font:16px system-ui">Restarting FS Generator… a new window or tab will open. You can close this one.</div>';
+}
+function drawUpdates(){
+  const u = S.upd, st = u.status, m = $("#modal");
+  const repoIn = h("input",{type:"text",placeholder:"owner/name, for example myfirm/fsgen",value:st.repo||"",
+    oninput:e=>{st.repo=e.target.value;}});
+  const auto = h("input",{type:"checkbox",checked:st.check_on_start,onchange:e=>{
+    st.check_on_start=e.target.checked; post("/api/update/settings",{repo:st.repo||"",check_on_start:e.target.checked});}});
+  const body = [];
+  if (u.busy) body.push(h("p",{},h("span",{class:"spin"})," Working…"));
+  if (u.msg) body.push(h("div",{class:"banner err"},u.msg));
+  const r = u.res;
+  if (r && !r.ok) body.push(h("div",{class:"banner err"},r.error));
+  if (r && r.ok && !r.available) body.push(h("div",{class:"banner ok"},"You are up to date (version "+r.current+")."));
+  if (r && r.ok && r.available && !u.installed){
+    body.push(h("div",{class:"banner info"},"Version "+r.latest+" is available. You have "+r.current+"."));
+    if (r.release.notes) body.push(h("div",{class:"notes"},r.release.notes));
+    body.push(h("button",{class:"btn",disabled:u.busy,onclick:doInstall},"Install version "+r.latest));
+  }
+  if (u.installed || (st.pending && !u.busy)){
+    body.push(h("div",{class:"banner ok"},"Version "+(u.installed||st.pending)+" is installed. Restart to start using it."));
+    body.push(h("button",{class:"btn",onclick:doRestart},"Restart now"));
+  }
+  m.replaceChildren(h("div",{class:"shade",onclick:e=>{if(e.target.classList.contains("shade"))m.replaceChildren();}},
+    h("div",{class:"box",style:"width:min(560px,94vw)"},
+      h("h2",{style:"margin:0 0 4px"},"Updates"),
+      h("p",{class:"muted",style:"margin:0 0 14px"},"Installed version: ",h("b",{},st.current),
+        ". Updates come from your GitHub releases. Only the repository name is sent to GitHub; no client data leaves this computer."),
+      h("div",{class:"f",style:"margin-bottom:10px"},h("label",{},"GitHub repository"),repoIn),
+      h("label",{class:"row",style:"margin-bottom:14px;font-weight:400"},auto," Check automatically when the app starts"),
+      h("div",{class:"row",style:"margin-bottom:14px"},
+        h("button",{class:"btn ghost",disabled:u.busy,onclick:doCheck},"Check now")),
+      body,
+      h("div",{class:"row",style:"justify-content:flex-end;margin-top:14px"},
+        h("button",{class:"btn ghost",onclick:()=>m.replaceChildren()},"Close")))));
+}
+
+/* ---------- 4. generate ---------- */
+function viewGenerate(v){
+  const imp = S.imp, page = h("div",{class:"page"});
+  page.append(h("h1",{},"Generate"),h("p",{class:"sub"},"Everything needed before the statements can be produced."));
+  const perr = S.pissues.filter(i=>i.level==="error");
+  const items = [
+    [imp&&imp.ok?"ok":"bad","Trial balance imported", imp&&imp.ok?imp.file+" · "+imp.meta.ledgers+" ledgers":"Go to Import and choose the file."],
+    [!imp||!imp.ok?"wait":imp.counts.error?"warn":"ok","Import checks",
+      !imp||!imp.ok?"Waiting for the import.":imp.counts.error?pl(imp.counts.error,"error")+" to look at before relying on the numbers (they can be fixed with adjustment entries later).":"No errors."],
+    [perr.length?"bad":"ok","Client details", perr.length?pl(perr.length,"required item")+" missing, for example: "+perr.slice(0,3).map(i=>i.message).join(" "):"Complete."],
+  ];
+  page.append(h("div",{class:"card"},items.map(([k,t,d])=>h("div",{class:"check"},
+    h("span",{class:"ico "+k},({ok:"✓",bad:"✕",warn:"!",wait:"…"})[k]),h("div",{},h("b",{},t),h("div",{class:"muted"},d))))));
+  page.append(h("div",{class:"card"},h("h2",{},"Statements"),
+    h("p",{class:"muted",style:"margin:0 0 12px"},"Generating the balance sheet, profit and loss, notes, depreciation and tax computation is the next stage of the app. Your imported data and client details are ready for it."),
+    h("button",{class:"btn",disabled:true},"Generate statements (not available yet)")));
+  page.append(h("div",{class:"row"},h("button",{class:"btn ghost",onclick:()=>go("client")},"← Back to client details")));
+  v.append(page);
+}
+
+/* ---------- start ---------- */
+$("#btnDefaults").addEventListener("click", openDefaults);
+$("#btnUpdates").addEventListener("click", openUpdates);
+$("#btnQuit").addEventListener("click", async()=>{
+  if (!confirm("Close FS Generator? Anything not saved will be lost.")) return;
+  await post("/api/quit"); document.body.innerHTML = '<div style="padding:60px;font:16px system-ui">FS Generator has closed. You can close this window.</div>';
+});
+(async function init(){
+  const st = await api("/api/state");
+  S.defaults = (st.settings||{}).signatory || S.defaults; S.clients = st.clients || [];
+  if (st.import){ S.imp = st.import; if (S.imp.chosen) S.sel={sheet:S.imp.chosen.sheet,reader:S.imp.chosen.reader}; if (S.imp.ok) await ensureProfile(); }
+  render();
+  setInterval(()=>post("/api/ping"), 10000); post("/api/ping");
+  try {
+    const us = await api("/api/update/status"); S.upd.status = us;
+    if (us.check_on_start && us.repo){
+      post("/api/update/check",{}).then(r=>{ if (r.ok && r.available){ S.updAvail = r.latest; renderTop(); } });
+    }
+  } catch(e) {}
+})();
+</script>
+</body>
+</html>

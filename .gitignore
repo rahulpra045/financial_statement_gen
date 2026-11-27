@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+dist/
+build/
+*.egg-info/
+# client data must never be committed
+samples/
+*.xlsx
+*.xls
+!tests/fixtures/*.xlsx

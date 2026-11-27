@@ -1,0 +1,22 @@
+[project]
+name = "fsgen"
+version = "0.3.0"
+description = "Financial statement generator: reads Tally trial balances in multiple formats"
+requires-python = ">=3.10"
+dependencies = ["openpyxl>=3.1"]
+
+[project.optional-dependencies]
+window = ["pywebview"]  # optional: opens the app in its own window instead of the browser
+
+[project.scripts]
+fsgen = "fsgen.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["fsgen*"]
+
+[tool.setuptools.package-data]
+fsgen = ["ui/*.html"]
