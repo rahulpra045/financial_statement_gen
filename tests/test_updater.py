@@ -173,11 +173,20 @@ class Staging(UpdaterBase):
             self.stage(sha=None, digest=False)
 
     def test_malicious_zip_layouts_are_refused(self):
-        for evil in ({"fsgen/../evil.py": "x"}, {"/abs/evil.py": "x"}, {"other/evil.py": "x"}, {"fsgen\\evil.py": "x"}):
+        # refused on Windows and Linux alike (Windows turns backslashes into slashes before we see the name)
+        for evil in ({"fsgen/../evil.py": "x"}, {"/abs/evil.py": "x"}, {"other/evil.py": "x"},
+                     {"fsgen\\..\\evil.py": "x"}, {"C:/evil.py": "x"}, {"fsgen/C:evil.py": "x"}):
             with self.subTest(evil=list(evil)):
                 with self.assertRaisesRegex(updater.UpdateError, "unexpected files"):
                     self.stage(blob=make_zip(extra=evil))
         self.assertFalse((Path(self.tmp.name) / "evil.py").exists())
+
+    def test_member_name_rules(self):
+        for bad in ("fsgen/../x.py", "../x.py", "/x.py", "x.py", "other/x.py", "fsgen\\x.py", "C:/x.py", "C:\\x.py",
+                    "fsgen/C:x.py", "fsgen//x.py", "fsgen/a/../../x.py", ""):
+            self.assertTrue(updater._unsafe_member(bad), bad)
+        for good in ("fsgen/__init__.py", "fsgen/ui/index.html", "fsgen/readers/base.py"):
+            self.assertFalse(updater._unsafe_member(good), good)
 
     def test_version_inside_zip_must_match_release(self):
         with self.assertRaisesRegex(updater.UpdateError, "does not match the release"):
@@ -334,7 +343,9 @@ class ServerUpdateEndpoints(unittest.TestCase):
         self.assertEqual(self.req("GET", "/api/update/status", token=None)[0], 403)
 
     def test_no_repo_configured(self):
-        s, r = self.j("POST", "/api/update/check", {})
+        from unittest import mock
+        with mock.patch.object(updater, "UPDATE_REPO", ""):
+            s, r = self.j("POST", "/api/update/check", {})
         self.assertFalse(r["ok"])
         self.assertIn("owner/name", r["error"])
 

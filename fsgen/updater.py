@@ -16,14 +16,14 @@ import uuid
 import zipfile
 from dataclasses import dataclass
 from datetime import datetime
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Optional
 from urllib.parse import urlparse
 
 from . import __version__
 from .settings import app_dir
 
-UPDATE_REPO = "rahulpra045/financial_statement_gen" 
+UPDATE_REPO = "rahulpra045/financial_statement_gen"  # "owner/name" of the GitHub repository that holds the releases
 API_BASE = "https://api.github.com"
 API_HOSTS = {"api.github.com"}
 DOWNLOAD_HOSTS = {"github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com",
@@ -153,6 +153,17 @@ def pending_version(home=None, running: str = __version__) -> Optional[str]:
     return version_text(ov[0][0]) if ov and ov[0][0] > run else None
 
 
+def _unsafe_member(name: str) -> bool:
+    """True for a zip entry name that could land outside fsgen/ on Windows, macOS or Linux."""
+    if not name or "\\" in name or ":" in name or name.startswith("/"):
+        return True  # backslashes, drive letters / NTFS streams, absolute paths
+    parts = name.split("/")  # the raw name, so doubled slashes and "." / ".." segments are all caught
+    if parts[0] != "fsgen" or any(p in ("", ".", "..") for p in parts):
+        return True
+    w = PureWindowsPath(name)
+    return bool(w.drive or w.root)
+
+
 def _expected_hash(rel: Release, hosts, allow_http) -> str:
     if rel.sha_url:
         txt = _get(rel.sha_url, hosts, allow_http, 4096).decode("utf-8", "replace")
@@ -177,8 +188,7 @@ def download_and_stage(rel: Release, home=None, hosts: Optional[set] = None, all
     members = [i for i in zf.infolist() if not i.is_dir()]
     total = 0
     for i in members:
-        p = PurePosixPath(i.filename)
-        if p.is_absolute() or ".." in p.parts or not p.parts or p.parts[0] != "fsgen" or "\\" in i.filename:
+        if _unsafe_member(i.filename):
             raise UpdateError("The update contains unexpected files, so it was not installed.")
         total += i.file_size
     if total > MAX_UNPACKED:
@@ -187,10 +197,13 @@ def download_and_stage(rel: Release, home=None, hosts: Optional[set] = None, all
     root.mkdir(parents=True, exist_ok=True)
     stage = root / f".staging-{uuid.uuid4().hex[:8]}"
     try:
-        for i in members:
-            dest = stage / i.filename
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(zf.read(i))
+        try:
+            for i in members:
+                dest = stage / i.filename
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(zf.read(i))
+        except OSError as e:
+            raise UpdateError(f"The update could not be unpacked ({e.__class__.__name__}), so it was not installed.") from None
         init = stage / "fsgen" / "__init__.py"
         m = re.search(r'__version__\s*=\s*"([^"]+)"', init.read_text(encoding="utf-8")) if init.exists() else None
         if not m or m.group(1) != rel.version:

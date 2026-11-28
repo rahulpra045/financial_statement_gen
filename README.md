@@ -1,4 +1,4 @@
-# FS Generator (fsgen) v0.3.0
+# FS Generator (fsgen) v0.3.1
 
 Reads a Tally trial balance in any supported layout, checks it, and collects the client details
 the statements need. Statement generation (balance sheet, P&L, notes, tax) is the next stage.
