@@ -24,6 +24,7 @@ from . import __version__
 from .settings import app_dir
 
 UPDATE_REPO = "rahulpra045/financial_statement_gen" 
+API_BASE = "https://api.github.com"
 API_HOSTS = {"api.github.com"}
 DOWNLOAD_HOSTS = {"github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com",
                   "github-releases.githubusercontent.com"}
