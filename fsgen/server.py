@@ -171,8 +171,11 @@ def _restart_process():
     import subprocess
     import sys
 
-    run = os.environ.get("FSGEN_RUN")
-    cmd = [sys.executable, run, "gui"] if run else [sys.executable, "-m", "fsgen", "gui"]
+    if getattr(sys, "frozen", False):  # the Windows program
+        cmd = [sys.executable, "gui"]
+    else:
+        run = os.environ.get("FSGEN_RUN")
+        cmd = [sys.executable, run, "gui"] if run else [sys.executable, "-m", "fsgen", "gui"]
     kw = {"creationflags": 0x00000008 | 0x00000200} if sys.platform.startswith("win") else {"start_new_session": True}
     subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                      close_fds=True, **kw)
@@ -267,13 +270,15 @@ def _make_handler(session: Session, token: str):
             home = session.home
             cfg = load_settings(home)["updates"]
             repo = cfg["repo"] or updater.UPDATE_REPO
+            stage_kw = {k: v for k, v in session.update_kw.items() if k in ("hosts", "allow_http")}
             if method == "GET" and path == "/api/update/status":
                 return self._json({"current": __version__, "repo": repo, "check_on_start": cfg["check_on_start"] == "1",
-                                   "pending": updater.pending_version(home)})
+                                   "auto_install": cfg["auto_install"] == "1", "pending": updater.pending_version(home)})
             if method == "POST" and path == "/api/update/settings":
                 d = self._read_json()
                 save_settings({"updates": {"repo": str(d.get("repo", cfg["repo"])),
-                                           "check_on_start": "1" if d.get("check_on_start") else "0"}}, home)
+                                           "check_on_start": "1" if d.get("check_on_start") else "0",
+                                           "auto_install": "1" if d.get("auto_install", cfg["auto_install"] == "1") else "0"}}, home)
                 return self._json({"ok": True})
             if method == "POST" and path == "/api/update/check":
                 d = self._read_json()
@@ -288,11 +293,34 @@ def _make_handler(session: Session, token: str):
                 return self._json({"ok": True, "current": res["current"], "latest": res["latest"],
                                    "available": res["available"], "release": res["release"].to_dict(),
                                    "pending": updater.pending_version(home)})
+            if method == "POST" and path == "/api/update/auto":
+                # Start-up routine: check quietly and, if allowed, download and install without asking.
+                if cfg["check_on_start"] != "1" or not repo:
+                    return self._json({"ok": True, "skipped": True})
+                try:
+                    res = updater.check(repo, **session.update_kw)
+                except updater.UpdateError as e:
+                    return self._json({"ok": False, "error": str(e)})  # offline etc.: the page ignores this quietly
+                rel = res["release"]
+                session.release = rel
+                out = {"ok": True, "current": res["current"], "latest": res["latest"], "available": res["available"],
+                       "release": rel.to_dict(), "installed": False, "pending": updater.pending_version(home)}
+                if res["available"] and cfg["auto_install"] == "1":
+                    have = updater.parse_version(out["pending"]) if out["pending"] else None
+                    if have and have >= updater.parse_version(rel.version):
+                        out["installed"] = True  # already downloaded earlier; waiting for a restart
+                    else:
+                        try:
+                            updater.download_and_stage(rel, home, **stage_kw)
+                            out["installed"], out["pending"] = True, updater.pending_version(home)
+                        except updater.UpdateError as e:
+                            out["install_error"] = str(e)
+                return self._json(out)
             if method == "POST" and path == "/api/update/install":
                 if session.release is None:
                     raise ValueError("Check for updates first.")
                 try:
-                    updater.download_and_stage(session.release, home, **{k: v for k, v in session.update_kw.items() if k in ("hosts", "allow_http")})
+                    updater.download_and_stage(session.release, home, **stage_kw)
                 except updater.UpdateError as e:
                     return self._json({"ok": False, "error": str(e)})
                 return self._json({"ok": True, "version": session.release.version})

@@ -135,7 +135,7 @@ tr.grp td{font-weight:600;background:color-mix(in srgb,var(--soft) 55%,transpare
     <div class="brand"><div class="logo">FS</div><div><b>FS Generator</b><small>Version __VERSION__</small></div></div>
     <nav id="nav"></nav>
     <div class="side-foot">
-      <button class="link" id="btnUpdates">⟳ Updates</button>
+      <button class="link" id="btnUpdates">⟳ Check for updates</button>
       <button class="link" id="btnDefaults">⚙ My CA details</button>
       <button class="link" id="btnQuit">⏻ Quit</button>
     </div>
@@ -159,7 +159,7 @@ const STEPS = [
 const S = {step:"import", imp:null, sel:{sheet:"", reader:""}, busy:false,
            profile:null, defaults:{ca_name:"",frn:"",m_no:""}, pissues:[], fy:"", clients:[],
            tab:"checks", filter:"all", q:"", tq:"", open:new Set(), dirty:false,
-           upd:{status:null,res:null,msg:"",busy:false,installed:null}, updAvail:null};
+           upd:{status:null,res:null,msg:"",busy:false,installed:null}, updAvail:null, pendingVer:null};
 
 /* ---------- helpers ---------- */
 function h(tag, attrs, ...kids){
@@ -218,7 +218,12 @@ function renderTop(){
     if (co) t.append(h("span",{class:"pill"},"Company ",h("b",{},co)));
     if (S.fy) t.append(h("span",{class:"pill"},"FY ",h("b",{},S.fy)));
   } else t.append(h("span",{class:"muted"},"No trial balance imported yet"));
-  if (S.updAvail){ t.append(h("span",{class:"spacer"}), h("button",{class:"btn small",onclick:openUpdates},"Update "+S.updAvail+" available")); }
+  if (S.pendingVer){
+    t.append(h("span",{class:"spacer"}), h("span",{class:"pill"},"Version ",h("b",{},S.pendingVer)," is installed and ready"),
+      h("button",{class:"btn small",onclick:doRestart},"Restart now"));
+  } else if (S.updAvail){
+    t.append(h("span",{class:"spacer"}), h("button",{class:"btn small",onclick:openUpdates},"Update "+S.updAvail+" available"));
+  }
 }
 async function go(step){
   S.step = step;
@@ -552,6 +557,15 @@ function openDefaults(){
 }
 
 /* ---------- updates ---------- */
+async function autoCheck(){
+  try {
+    const r = await post("/api/update/auto");   // quiet: offline or no release is simply ignored
+    if (!r.ok || r.skipped) return;
+    if (r.pending){ S.pendingVer = r.pending; S.updAvail = null; }
+    else if (r.available){ S.updAvail = r.latest; }
+    renderTop();
+  } catch(e) {}
+}
 async function openUpdates(){
   S.upd.status = await api("/api/update/status");
   S.upd.msg = ""; drawUpdates();
@@ -568,10 +582,11 @@ async function doInstall(){
   const u = S.upd; u.busy = true; u.msg = ""; drawUpdates();
   const r = await post("/api/update/install");
   u.busy = false;
-  if (r.ok){ u.installed = r.version; S.updAvail = null; renderTop(); } else u.msg = r.error || "Could not install the update.";
+  if (r.ok){ u.installed = r.version; S.updAvail = null; S.pendingVer = r.version; renderTop(); } else u.msg = r.error || "Could not install the update.";
   drawUpdates();
 }
 async function doRestart(){
+  if (S.dirty && !confirm("You have client details that are not saved. Restart anyway?")) return;
   await post("/api/update/restart");
   document.body.innerHTML = '<div style="padding:60px;font:16px system-ui">Restarting FS Generator… a new window or tab will open. You can close this one.</div>';
 }
@@ -579,8 +594,9 @@ function drawUpdates(){
   const u = S.upd, st = u.status, m = $("#modal");
   const repoIn = h("input",{type:"text",placeholder:"owner/name, for example myfirm/fsgen",value:st.repo||"",
     oninput:e=>{st.repo=e.target.value;}});
-  const auto = h("input",{type:"checkbox",checked:st.check_on_start,onchange:e=>{
-    st.check_on_start=e.target.checked; post("/api/update/settings",{repo:st.repo||"",check_on_start:e.target.checked});}});
+  const save = ()=>post("/api/update/settings",{repo:st.repo||"",check_on_start:st.check_on_start,auto_install:st.auto_install});
+  const auto = h("input",{type:"checkbox",checked:st.check_on_start,onchange:e=>{st.check_on_start=e.target.checked; save();}});
+  const autoInst = h("input",{type:"checkbox",checked:st.auto_install,onchange:e=>{st.auto_install=e.target.checked; save();}});
   const body = [];
   if (u.busy) body.push(h("p",{},h("span",{class:"spin"})," Working…"));
   if (u.msg) body.push(h("div",{class:"banner err"},u.msg));
@@ -600,9 +616,10 @@ function drawUpdates(){
     h("div",{class:"box",style:"width:min(560px,94vw)"},
       h("h2",{style:"margin:0 0 4px"},"Updates"),
       h("p",{class:"muted",style:"margin:0 0 14px"},"Installed version: ",h("b",{},st.current),
-        ". Updates come from your GitHub releases. Only the repository name is sent to GitHub; no client data leaves this computer."),
+        ". Updates come from your GitHub releases. GitHub only learns this computer\u2019s internet address and the repository name; no client data leaves this computer."),
       h("div",{class:"f",style:"margin-bottom:10px"},h("label",{},"GitHub repository"),repoIn),
-      h("label",{class:"row",style:"margin-bottom:14px;font-weight:400"},auto," Check automatically when the app starts"),
+      h("label",{class:"row",style:"margin-bottom:6px;font-weight:400"},auto," Check for updates when the app starts"),
+      h("label",{class:"row",style:"margin-bottom:14px;font-weight:400"},autoInst," Install updates automatically (they apply after a restart)"),
       h("div",{class:"row",style:"margin-bottom:14px"},
         h("button",{class:"btn ghost",disabled:u.busy,onclick:doCheck},"Check now")),
       body,
@@ -645,10 +662,9 @@ $("#btnQuit").addEventListener("click", async()=>{
   setInterval(()=>post("/api/ping"), 10000); post("/api/ping");
   try {
     const us = await api("/api/update/status"); S.upd.status = us;
-    if (us.check_on_start && us.repo){
-      post("/api/update/check",{}).then(r=>{ if (r.ok && r.available){ S.updAvail = r.latest; renderTop(); } });
-    }
+    if (us.pending){ S.pendingVer = us.pending; renderTop(); }
   } catch(e) {}
+  autoCheck(); setInterval(autoCheck, 6*3600*1000);
 })();
 </script>
 </body>

@@ -12,7 +12,7 @@ from pathlib import Path
 DEFAULT_SETTINGS = {
     "signatory": {"ca_name": "", "frn": "", "m_no": ""},
     "last": {"sign_place": ""},
-    "updates": {"repo": "", "check_on_start": "0"},
+    "updates": {"repo": "", "check_on_start": "1", "auto_install": "1"},
 }
 _SAFE_NAME = re.compile(r"^[A-Za-z0-9_.\-]+\.json$")
 

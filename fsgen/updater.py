@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import re
 import shutil
 import urllib.error
@@ -18,13 +19,14 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Optional
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 from . import __version__
 from .settings import app_dir
 
 UPDATE_REPO = "rahulpra045/financial_statement_gen"  # "owner/name" of the GitHub repository that holds the releases
 API_BASE = "https://api.github.com"
+WEB_BASE = "https://github.com"
 API_HOSTS = {"api.github.com"}
 DOWNLOAD_HOSTS = {"github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com",
                   "github-releases.githubusercontent.com"}
@@ -37,6 +39,18 @@ _ASSET_RE = re.compile(r"^fsgen-app-(\d+\.\d+\.\d+)\.zip$")
 
 class UpdateError(Exception):
     """A problem worth showing to the user in plain words."""
+
+
+class RateLimited(UpdateError):
+    """GitHub is limiting API requests (common on shared office internet connections)."""
+
+
+def runtime_level() -> int:
+    """Version of the program shell running this code (set by run.py)."""
+    try:
+        return int(os.environ.get("FSGEN_RUNTIME", "1"))
+    except ValueError:
+        return 1
 
 
 def parse_version(text) -> Optional[tuple]:
@@ -88,7 +102,7 @@ def _get(url, hosts, allow_http, max_bytes, timeout=15, accept=None) -> bytes:
             raise UpdateError("No release was found. Check the repository name (owner/name), that it is public, "
                               "and that it has a published release.") from None
         if e.code in (403, 429):
-            raise UpdateError("GitHub is limiting requests right now. Try again in a few minutes.") from None
+            raise RateLimited("GitHub is limiting requests right now. Try again in a few minutes.") from None
         raise UpdateError(f"GitHub returned an error ({e.code}).") from None
     except (urllib.error.URLError, TimeoutError, OSError):
         raise UpdateError("Could not reach GitHub. Check the internet connection and try again.") from None
@@ -97,12 +111,51 @@ def _get(url, hosts, allow_http, max_bytes, timeout=15, accept=None) -> bytes:
     return data
 
 
-def fetch_latest(repo: str, api_base: str = API_BASE, hosts: Optional[set] = None, allow_http: bool = False) -> Release:
+def _latest_via_web(repo: str, web_base: str, hosts: set, allow_http: bool) -> Release:
+    """Fallback that does not use the rate-limited API: read the tag GitHub redirects /releases/latest to."""
+    url = f"{web_base}/{repo}/releases/latest"
+    _check_url(url, hosts, allow_http)
+
+    class _NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a, **k):
+            return None
+
+    opener = urllib.request.build_opener(_NoRedirect)
+    try:
+        opener.open(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=15)
+    except urllib.error.HTTPError as e:
+        loc = e.headers.get("Location", "") if e.code in (301, 302, 303, 307, 308) else ""
+    except (urllib.error.URLError, TimeoutError, OSError):
+        raise UpdateError("Could not reach GitHub. Check the internet connection and try again.") from None
+    else:
+        loc = ""
+    target = urljoin(url, loc) if loc else ""
+    _check_url(target, hosts, allow_http) if target else None
+    m = re.search(r"/releases/tag/(v?\d+\.\d+\.\d+)$", urlparse(target).path) if target else None
+    if not m:
+        raise UpdateError("No release was found. Check the repository name (owner/name), that it is public, "
+                          "and that it has a published release.")
+    tag = m.group(1)
+    vtxt = version_text(parse_version(tag))
+    name = f"fsgen-app-{vtxt}.zip"
+    base = f"{web_base}/{repo}/releases/download/{tag}"
+    return Release(tag=tag, version=vtxt, notes="", asset_name=name, asset_url=f"{base}/{name}",
+                   sha_url=f"{base}/{name}.sha256", html_url=f"{web_base}/{repo}/releases/tag/{tag}")
+
+
+def fetch_latest(repo: str, api_base: str = API_BASE, hosts: Optional[set] = None, allow_http: bool = False,
+                 web_base: str = WEB_BASE) -> Release:
     repo = (repo or "").strip()
     if not _REPO_RE.match(repo):
         raise UpdateError("Enter the GitHub repository as owner/name, for example myfirm/fsgen.")
-    raw = _get(f"{api_base}/repos/{repo}/releases/latest", hosts or API_HOSTS, allow_http, 2_000_000,
-               accept="application/vnd.github+json")
+    try:
+        raw = _get(f"{api_base}/repos/{repo}/releases/latest", hosts or API_HOSTS, allow_http, 2_000_000,
+                   accept="application/vnd.github+json")
+    except RateLimited as limited:
+        try:
+            return _latest_via_web(repo, web_base, hosts or DOWNLOAD_HOSTS, allow_http)
+        except UpdateError:
+            raise limited from None
     try:
         data = json.loads(raw.decode("utf-8"))
     except ValueError:
@@ -208,6 +261,11 @@ def download_and_stage(rel: Release, home=None, hosts: Optional[set] = None, all
         m = re.search(r'__version__\s*=\s*"([^"]+)"', init.read_text(encoding="utf-8")) if init.exists() else None
         if not m or m.group(1) != rel.version:
             raise UpdateError("The update's version does not match the release, so it was not installed.")
+        need = re.search(r"REQUIRES_RUNTIME\s*=\s*(\d+)", init.read_text(encoding="utf-8"))
+        if need and int(need.group(1)) > runtime_level():
+            raise UpdateError(f"Version {rel.version} needs a new full installation and cannot be applied as a small update. "
+                              f"Download the latest Windows package from {rel.html_url or 'the releases page'} "
+                              f"and replace your program folder.")
         if not (stage / "fsgen" / "ui" / "index.html").exists():
             raise UpdateError("The update is missing its screens, so it was not installed.")
         (stage / ".ok").write_text(json.dumps({"version": rel.version, "sha256": expected,

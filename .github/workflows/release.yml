@@ -1,5 +1,5 @@
 name: Release
-# Publishes a release when you push a version tag, for example:  git tag v0.3.0 && git push origin v0.3.0
+# Publishes a release when you push a version tag, for example:  git tag v0.4.0 && git push origin v0.4.0
 on:
   push:
     tags: ["v*.*.*"]
@@ -16,7 +16,7 @@ jobs:
       - run: pip install openpyxl
       - name: Run the tests
         run: python -m unittest discover -s tests -v
-      - name: Build release files (fails if the tag and the version in the code differ)
+      - name: Build the update package (fails if the tag and the version in the code differ)
         run: python tools/build_release.py --tag "${{ github.ref_name }}"
       - name: Publish the release
         uses: softprops/action-gh-release@v2
@@ -26,3 +26,22 @@ jobs:
             dist/fsgen-app-*.zip
             dist/fsgen-app-*.zip.sha256
             dist/fsgen-full-*.zip
+
+  windows-exe:
+    # Builds the program clients double-click, proves it starts, and adds it to the same release.
+    needs: release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyinstaller openpyxl
+      - name: Build the Windows program and test it
+        run: python tools/build_exe.py --tag "${{ github.ref_name }}"
+      - name: Add it to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/FSGenerator-windows-*.zip
+            dist/FSGenerator-windows-*.zip.sha256

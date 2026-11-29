@@ -43,6 +43,19 @@ class FakeGitHub:
                 pass
 
             def do_GET(self):
+                parts = self.path.strip("/").split("/")
+                if self.path == "/owner/repo/releases/latest":  # the web redirect (not the API)
+                    if outer.release is None:
+                        self.send_response(404); self.end_headers(); return
+                    self.send_response(302)
+                    self.send_header("Location", f"/owner/repo/releases/tag/{outer.release['tag_name']}")
+                    self.end_headers(); return
+                if len(parts) == 6 and parts[:2] == ["owner", "repo"] and parts[2:4] == ["releases", "download"]:
+                    body = outer.files.get(parts[5])
+                    if body is None:
+                        self.send_response(404); self.end_headers(); return
+                    self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers()
+                    self.wfile.write(body); return
                 if self.path == "/repos/owner/repo/releases/latest":
                     if outer.status != 200:
                         self.send_response(outer.status); self.end_headers(); return
@@ -63,7 +76,8 @@ class FakeGitHub:
 
     @property
     def kw(self):
-        return {"api_base": f"http://127.0.0.1:{self.port}", "hosts": {"127.0.0.1"}, "allow_http": True}
+        return {"api_base": f"http://127.0.0.1:{self.port}", "hosts": {"127.0.0.1"}, "allow_http": True,
+                "web_base": f"http://127.0.0.1:{self.port}"}
 
     @property
     def stage_kw(self):
@@ -212,11 +226,11 @@ def run_py(home, *args, cwd=None):
                           capture_output=True, text=True, timeout=60)
 
 
-def make_overlay(home, version, broken=False):
+def make_overlay(home, version, broken=False, requires=None):
     d = Path(home) / "app" / version
     shutil.copytree(REPO / "fsgen", d / "fsgen", ignore=shutil.ignore_patterns("__pycache__"))
     init = d / "fsgen" / "__init__.py"
-    init.write_text(f'__version__ = "{version}"\n')
+    init.write_text(f'__version__ = "{version}"\n' + (f"REQUIRES_RUNTIME = {requires}\n" if requires else ""))
     if broken:
         (d / "fsgen" / "cli.py").write_text("def main(:\n")
     (d / ".ok").write_text("{}")
