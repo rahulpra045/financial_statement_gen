@@ -154,6 +154,37 @@ class AutoUpdateEndpoint(unittest.TestCase):
         self.assertIn("checksum", r["install_error"])
         self.assertIsNone(r["pending"])
 
+    def test_asking_first_is_the_default_and_the_choice_is_remembered(self):
+        from fsgen import settings as st
+        with tempfile.TemporaryDirectory() as d:
+            u = st.load_settings(d)["updates"]
+            self.assertEqual((u["check_on_start"], u["auto_install"], u["snooze_until"]), ("1", "0", ""))
+
+    def test_remind_me_later_silences_only_that_version_for_a_while(self):
+        from fsgen.settings import save_settings
+        self.settings(repo="owner/repo", check_on_start=True, auto_install=False)
+        self.gh.publish("9.9.9")
+        self.assertFalse(self.post("/api/update/auto")["snoozed"])
+        self.assertTrue(self.post("/api/update/snooze", {"version": "9.9.9"})["ok"])
+        r = self.post("/api/update/auto")
+        self.assertTrue(r["available"] and r["snoozed"])             # still reported, but quiet
+        self.gh.publish("9.9.10")
+        self.assertFalse(self.post("/api/update/auto")["snoozed"])   # a newer version asks again at once
+        self.gh.publish("9.9.9")
+        save_settings({"updates": {"snooze_until": "1", "snooze_version": "9.9.9"}}, self.session.home)
+        self.assertFalse(self.post("/api/update/auto")["snoozed"])   # the pause has run out
+
+    def test_snooze_rejects_a_made_up_version(self):
+        s, _ = self.raw("POST", "/api/update/snooze", {"version": "soon"})
+        self.assertEqual(s, 400)
+
+    def test_manual_check_ignores_the_pause(self):
+        self.settings(repo="owner/repo", check_on_start=True, auto_install=False)
+        self.gh.publish("9.9.9")
+        self.post("/api/update/snooze", {"version": "9.9.9"})
+        r = self.post("/api/update/check")
+        self.assertTrue(r["ok"] and r["available"])
+
     def test_settings_roundtrip_includes_auto_install(self):
         st = json.loads(self.raw("GET", "/api/update/status")[1])
         self.assertTrue(st["check_on_start"] and st["auto_install"])

@@ -25,6 +25,7 @@ from .settings import list_clients, load_client, load_settings, save_client, sav
 from .validate import validate
 
 MAX_UPLOAD = 60 * 1024 * 1024
+SNOOZE_SECONDS = 4 * 3600  # "Remind me later" stays quiet for this long (a newer version asks again at once)
 UI_DIR = Path(__file__).parent / "ui"
 
 
@@ -303,8 +304,13 @@ def _make_handler(session: Session, token: str):
                     return self._json({"ok": False, "error": str(e)})  # offline etc.: the page ignores this quietly
                 rel = res["release"]
                 session.release = rel
+                try:
+                    snoozed = cfg["snooze_version"] == res["latest"] and float(cfg["snooze_until"] or 0) > time.time()
+                except ValueError:
+                    snoozed = False
                 out = {"ok": True, "current": res["current"], "latest": res["latest"], "available": res["available"],
-                       "release": rel.to_dict(), "installed": False, "pending": updater.pending_version(home)}
+                       "release": rel.to_dict(), "installed": False, "pending": updater.pending_version(home),
+                       "snoozed": snoozed}
                 if res["available"] and cfg["auto_install"] == "1":
                     have = updater.parse_version(out["pending"]) if out["pending"] else None
                     if have and have >= updater.parse_version(rel.version):
@@ -316,6 +322,13 @@ def _make_handler(session: Session, token: str):
                         except updater.UpdateError as e:
                             out["install_error"] = str(e)
                 return self._json(out)
+            if method == "POST" and path == "/api/update/snooze":
+                ver = str(self._read_json().get("version", ""))
+                if updater.parse_version(ver) is None:
+                    raise ValueError("Unknown version.")
+                until = int(time.time() + SNOOZE_SECONDS)
+                save_settings({"updates": {"snooze_until": str(until), "snooze_version": ver}}, home)
+                return self._json({"ok": True, "until": until})
             if method == "POST" and path == "/api/update/install":
                 if session.release is None:
                     raise ValueError("Check for updates first.")

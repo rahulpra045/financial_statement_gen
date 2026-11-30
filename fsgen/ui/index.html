@@ -126,6 +126,12 @@ tr.grp td{font-weight:600;background:color-mix(in srgb,var(--soft) 55%,transpare
 .muted{color:var(--muted)}
 .notes{background:var(--soft);border-radius:8px;padding:10px 12px;max-height:190px;overflow:auto;white-space:pre-wrap;font-size:12.5px;margin:8px 0 12px}
 .bad{color:var(--err)}
+#updcard{position:fixed;right:22px;bottom:22px;z-index:25;pointer-events:none}
+.ucard{pointer-events:auto;width:300px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:0 10px 34px rgba(0,0,0,.28);animation:slidein .22s ease-out}
+.ucard .ut{font-weight:600;font-size:14px;margin-bottom:2px}
+.ucard .us{color:var(--muted);font-size:13px}
+.ucard .ub{display:flex;gap:8px;margin-top:12px}
+@keyframes slidein{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 .okc{color:var(--ok)}
 </style>
 </head>
@@ -135,7 +141,8 @@ tr.grp td{font-weight:600;background:color-mix(in srgb,var(--soft) 55%,transpare
     <div class="brand"><div class="logo">FS</div><div><b>FS Generator</b><small>Version __VERSION__</small></div></div>
     <nav id="nav"></nav>
     <div class="side-foot">
-      <button class="link" id="btnUpdates">⟳ Check for updates</button>
+      <button class="link" id="btnCheck">⟳ Check for updates</button>
+      <button class="link" id="btnUpdates">⚙ Update settings</button>
       <button class="link" id="btnDefaults">⚙ My CA details</button>
       <button class="link" id="btnQuit">⏻ Quit</button>
     </div>
@@ -146,6 +153,7 @@ tr.grp td{font-weight:600;background:color-mix(in srgb,var(--soft) 55%,transpare
   </main>
 </div>
 <div id="modal"></div>
+<div id="updcard"></div>
 <div id="toast"></div>
 
 <script>
@@ -159,7 +167,7 @@ const STEPS = [
 const S = {step:"import", imp:null, sel:{sheet:"", reader:""}, busy:false,
            profile:null, defaults:{ca_name:"",frn:"",m_no:""}, pissues:[], fy:"", clients:[],
            tab:"checks", filter:"all", q:"", tq:"", open:new Set(), dirty:false,
-           upd:{status:null,res:null,msg:"",busy:false,installed:null}, updAvail:null, pendingVer:null};
+           upd:{status:null,res:null,msg:"",busy:false,installed:null}, pendingVer:null, cardId:0};
 
 /* ---------- helpers ---------- */
 function h(tag, attrs, ...kids){
@@ -220,9 +228,7 @@ function renderTop(){
   } else t.append(h("span",{class:"muted"},"No trial balance imported yet"));
   if (S.pendingVer){
     t.append(h("span",{class:"spacer"}), h("span",{class:"pill"},"Version ",h("b",{},S.pendingVer)," is installed and ready"),
-      h("button",{class:"btn small",onclick:doRestart},"Restart now"));
-  } else if (S.updAvail){
-    t.append(h("span",{class:"spacer"}), h("button",{class:"btn small",onclick:openUpdates},"Update "+S.updAvail+" available"));
+      h("button",{class:"btn small",onclick:()=>doRestart()},"Restart now"));
   }
 }
 async function go(step){
@@ -557,74 +563,91 @@ function openDefaults(){
 }
 
 /* ---------- updates ---------- */
+const cmpVer = (a,b)=>{ const x=a.split(".").map(Number), y=b.split(".").map(Number);
+  for (let i=0;i<3;i++){ if ((x[i]||0)!==(y[i]||0)) return (x[i]||0)-(y[i]||0); } return 0; };
+function card(...kids){ S.cardId++; $("#updcard").replaceChildren(h("div",{class:"ucard"},...kids)); return S.cardId; }
+function hideCard(){ S.cardId++; $("#updcard").replaceChildren(); }
+function mini(msg, ms){ const id = card(h("div",{class:"us"},msg)); if (ms) setTimeout(()=>{ if (S.cardId===id) hideCard(); }, ms); }
+function cardBusy(){ return $("#updcard").children.length > 0; }
+
+function showUpdatePrompt(ver){
+  card(h("div",{class:"ut"},"Update available \u2014 v"+ver),
+       h("div",{class:"us"},"Update now?"),
+       h("div",{class:"ub"},
+         h("button",{class:"btn small",onclick:()=>updateNow(ver)},"Yes"),
+         h("button",{class:"btn ghost small",onclick:()=>remindLater(ver)},"Remind me later")));
+}
+function showRestartCard(ver){
+  card(h("div",{class:"ut"},"v"+ver+" is installed"),
+       h("div",{class:"us"},"Restart to start using it."),
+       h("div",{class:"ub"},
+         h("button",{class:"btn small",onclick:()=>doRestart()},"Restart now"),
+         h("button",{class:"btn ghost small",onclick:hideCard},"Later")));
+}
+function showUpdateError(title, msg){
+  card(h("div",{class:"ut bad"},title), h("div",{class:"us"},msg||""),
+       h("div",{class:"ub"},h("button",{class:"btn ghost small",onclick:hideCard},"Close")));
+}
+async function remindLater(ver){ hideCard(); await post("/api/update/snooze",{version:ver}); }
+async function updateNow(ver){
+  card(h("div",{class:"ut"},h("span",{class:"spin"})," Installing v"+ver+"\u2026"), h("div",{class:"us"},"Please keep the program open."));
+  const r = await post("/api/update/install");
+  if (!r.ok){ showUpdateError("Update failed", r.error || "Could not install the update."); return; }
+  S.pendingVer = r.version; renderTop();
+  if (S.dirty){   // never restart over unsaved client details
+    card(h("div",{class:"ut"},"v"+r.version+" is installed"), h("div",{class:"us"},"Save your client details, then restart."),
+         h("div",{class:"ub"},h("button",{class:"btn small",onclick:()=>doRestart(true)},"Restart now"),
+                              h("button",{class:"btn ghost small",onclick:hideCard},"Later")));
+    return;
+  }
+  card(h("div",{class:"ut"},h("span",{class:"spin"})," Restarting\u2026"));
+  await doRestart(true);
+}
+async function doRestart(skipAsk){
+  if (!skipAsk && S.dirty && !confirm("You have client details that are not saved. Restart anyway?")) return;
+  await post("/api/update/restart");
+  document.body.innerHTML = '<div style="padding:60px;font:16px system-ui">Restarting FS Generator\u2026 the new window opens in a moment. You can close this one.</div>';
+  setTimeout(()=>{ try { window.close(); } catch(e) {} }, 1200);
+}
+/* the sidebar button: no window, just a quiet check and the small box in the corner */
+async function manualCheck(){
+  mini("Checking for updates\u2026");
+  let r; try { r = await post("/api/update/check",{}); } catch(e) { r = {ok:false, error:"Could not check."}; }
+  if (!r.ok){ showUpdateError("Couldn\u2019t check for updates", r.error); return; }
+  if (r.pending && cmpVer(r.pending, r.latest) >= 0){ S.pendingVer = r.pending; renderTop(); showRestartCard(r.pending); return; }
+  if (r.available) showUpdatePrompt(r.latest);
+  else mini("You\u2019re up to date (version "+r.current+").", 3500);
+}
+/* at start-up and every few hours: quiet; speaks up only when there is something new */
 async function autoCheck(){
   try {
-    const r = await post("/api/update/auto");   // quiet: offline or no release is simply ignored
+    const r = await post("/api/update/auto");
     if (!r.ok || r.skipped) return;
-    if (r.pending){ S.pendingVer = r.pending; S.updAvail = null; }
-    else if (r.available){ S.updAvail = r.latest; }
-    renderTop();
+    if (r.pending){ S.pendingVer = r.pending; renderTop(); }
+    if (r.available && !r.installed && !r.snoozed && !cardBusy()) showUpdatePrompt(r.latest);
   } catch(e) {}
 }
+/* the window behind "Update settings" */
 async function openUpdates(){
   S.upd.status = await api("/api/update/status");
-  S.upd.msg = ""; drawUpdates();
-}
-async function doCheck(){
-  const u = S.upd; u.busy = true; u.msg = ""; u.res = null; drawUpdates();
-  const r = await post("/api/update/check",{repo:u.status.repo||""});
-  u.busy = false; u.res = r;
-  S.updAvail = (r.ok && r.available) ? r.latest : null;
-  if (r.ok) u.status.pending = r.pending;
-  drawUpdates(); renderTop();
-}
-async function doInstall(){
-  const u = S.upd; u.busy = true; u.msg = ""; drawUpdates();
-  const r = await post("/api/update/install");
-  u.busy = false;
-  if (r.ok){ u.installed = r.version; S.updAvail = null; S.pendingVer = r.version; renderTop(); } else u.msg = r.error || "Could not install the update.";
   drawUpdates();
 }
-async function doRestart(){
-  if (S.dirty && !confirm("You have client details that are not saved. Restart anyway?")) return;
-  await post("/api/update/restart");
-  document.body.innerHTML = '<div style="padding:60px;font:16px system-ui">Restarting FS Generator… a new window or tab will open. You can close this one.</div>';
-}
 function drawUpdates(){
-  const u = S.upd, st = u.status, m = $("#modal");
-  const repoIn = h("input",{type:"text",placeholder:"owner/name, for example myfirm/fsgen",value:st.repo||"",
-    oninput:e=>{st.repo=e.target.value;}});
+  const st = S.upd.status, m = $("#modal");
   const save = ()=>post("/api/update/settings",{repo:st.repo||"",check_on_start:st.check_on_start,auto_install:st.auto_install});
+  const repoIn = h("input",{type:"text",placeholder:"owner/name, for example myfirm/fsgen",value:st.repo||"",
+    oninput:e=>{st.repo=e.target.value;}, onchange:save});
   const auto = h("input",{type:"checkbox",checked:st.check_on_start,onchange:e=>{st.check_on_start=e.target.checked; save();}});
   const autoInst = h("input",{type:"checkbox",checked:st.auto_install,onchange:e=>{st.auto_install=e.target.checked; save();}});
-  const body = [];
-  if (u.busy) body.push(h("p",{},h("span",{class:"spin"})," Working…"));
-  if (u.msg) body.push(h("div",{class:"banner err"},u.msg));
-  const r = u.res;
-  if (r && !r.ok) body.push(h("div",{class:"banner err"},r.error));
-  if (r && r.ok && !r.available) body.push(h("div",{class:"banner ok"},"You are up to date (version "+r.current+")."));
-  if (r && r.ok && r.available && !u.installed){
-    body.push(h("div",{class:"banner info"},"Version "+r.latest+" is available. You have "+r.current+"."));
-    if (r.release.notes) body.push(h("div",{class:"notes"},r.release.notes));
-    body.push(h("button",{class:"btn",disabled:u.busy,onclick:doInstall},"Install version "+r.latest));
-  }
-  if (u.installed || (st.pending && !u.busy)){
-    body.push(h("div",{class:"banner ok"},"Version "+(u.installed||st.pending)+" is installed. Restart to start using it."));
-    body.push(h("button",{class:"btn",onclick:doRestart},"Restart now"));
-  }
   m.replaceChildren(h("div",{class:"shade",onclick:e=>{if(e.target.classList.contains("shade"))m.replaceChildren();}},
-    h("div",{class:"box",style:"width:min(560px,94vw)"},
-      h("h2",{style:"margin:0 0 4px"},"Updates"),
+    h("div",{class:"box",style:"width:min(520px,94vw)"},
+      h("h2",{style:"margin:0 0 4px"},"Update settings"),
       h("p",{class:"muted",style:"margin:0 0 14px"},"Installed version: ",h("b",{},st.current),
         ". Updates come from your GitHub releases. GitHub only learns this computer\u2019s internet address and the repository name; no client data leaves this computer."),
       h("div",{class:"f",style:"margin-bottom:10px"},h("label",{},"GitHub repository"),repoIn),
       h("label",{class:"row",style:"margin-bottom:6px;font-weight:400"},auto," Check for updates when the app starts"),
-      h("label",{class:"row",style:"margin-bottom:14px;font-weight:400"},autoInst," Install updates automatically (they apply after a restart)"),
-      h("div",{class:"row",style:"margin-bottom:14px"},
-        h("button",{class:"btn ghost",disabled:u.busy,onclick:doCheck},"Check now")),
-      body,
-      h("div",{class:"row",style:"justify-content:flex-end;margin-top:14px"},
-        h("button",{class:"btn ghost",onclick:()=>m.replaceChildren()},"Close")))));
+      h("label",{class:"row",style:"margin-bottom:14px;font-weight:400"},autoInst," Install updates without asking (they apply after a restart)"),
+      h("div",{class:"row",style:"justify-content:flex-end"},h("button",{class:"btn",onclick:()=>{save(); m.replaceChildren();}},"Done")))));
 }
 
 /* ---------- 4. generate ---------- */
@@ -649,6 +672,7 @@ function viewGenerate(v){
 
 /* ---------- start ---------- */
 $("#btnDefaults").addEventListener("click", openDefaults);
+$("#btnCheck").addEventListener("click", manualCheck);
 $("#btnUpdates").addEventListener("click", openUpdates);
 $("#btnQuit").addEventListener("click", async()=>{
   if (!confirm("Close FS Generator? Anything not saved will be lost.")) return;
@@ -660,10 +684,7 @@ $("#btnQuit").addEventListener("click", async()=>{
   if (st.import){ S.imp = st.import; if (S.imp.chosen) S.sel={sheet:S.imp.chosen.sheet,reader:S.imp.chosen.reader}; if (S.imp.ok) await ensureProfile(); }
   render();
   setInterval(()=>post("/api/ping"), 10000); post("/api/ping");
-  try {
-    const us = await api("/api/update/status"); S.upd.status = us;
-    if (us.pending){ S.pendingVer = us.pending; renderTop(); }
-  } catch(e) {}
+  try { const us = await api("/api/update/status"); S.upd.status = us; if (us.pending){ S.pendingVer = us.pending; renderTop(); } } catch(e) {}
   autoCheck(); setInterval(autoCheck, 6*3600*1000);
 })();
 </script>

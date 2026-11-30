@@ -1,6 +1,6 @@
 [project]
 name = "fsgen"
-version = "0.4.0"
+version = "0.4.1"
 description = "Financial statement generator: reads Tally trial balances in multiple formats"
 requires-python = ">=3.10"
 dependencies = ["openpyxl>=3.1"]

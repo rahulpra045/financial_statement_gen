@@ -1,4 +1,4 @@
-# FS Generator (fsgen) v0.4.0
+# FS Generator (fsgen) v0.4.1
 
 Reads a Tally trial balance in any supported layout, checks it, and collects the client details the
 statements need. Statement generation (balance sheet, P&L, notes, tax) is the next stage.
@@ -11,11 +11,14 @@ statements need. Statement generation (balance sheet, P&L, notes, tax) is the ne
 3. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. This appears because the
    program is not signed with a paid code-signing certificate.
 
-**Updates are automatic.** Each time the program starts it checks your GitHub releases. If there is a newer version
-it downloads it, verifies it and installs it quietly; the new version starts the next time the program is opened (a
-"Restart now" button appears). **Check for updates** in the left menu checks on demand, shows the release notes, and
-lets you turn automatic checking and installing on or off. A bigger change that cannot be applied as a small update
-(for example a new library) is announced with a link to download the new full package instead.
+**Updates ask first.** Each time the program starts (and every few hours while it is open) it quietly checks your
+GitHub releases. If there is a newer version, a small box appears at the bottom right: "Update available - v0.x.x.
+Update now?" with **Yes** and **Remind me later**. **Yes** downloads and verifies the update and restarts the program
+(if client details are unsaved it waits for you). **Remind me later** stays quiet for four hours; a still newer version
+asks again straight away. **Check for updates** in the left menu checks on demand without opening any window
+(a small note says "You are up to date", or the same box appears). **Update settings** lets you change the repository,
+turn the start-up check off, or choose to install updates without asking. A bigger change that cannot be applied as a
+small update (for example a new library) is announced with a link to download the new full package instead.
 
 Saved clients and your default CA details live in `%APPDATA%\fsgen` and are never touched by updates.
 Installed updates live in `%APPDATA%\fsgen\app`; delete that folder to go back to the version in the unzipped folder.
