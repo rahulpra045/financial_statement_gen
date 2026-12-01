@@ -176,3 +176,85 @@ def make_csv(path):
     with open(path, "w", newline="") as fh:
         csv.writer(fh).writerows(rows)
     return path
+
+
+def make_grouped(path, transactions=False, edit_open=None, edit_close=None):
+    """Two-row merged headers (Opening Balance / [Transactions] / Closing Balance over Debit, Credit), main groups in bold,
+    uneven indentation, nested sub-groups found only by their amounts, zero-balance lines and a stand-alone
+    'Profit & Loss A/c' line that is part of the grand total."""
+    # leaf = (name, indent, open_dr, open_cr, close_dr, close_cr)
+    sub = lambda name, ind, leaves: ("SUB", name, ind, leaves)
+    groups = [
+        ("Capital Account", [("Partner A", 2, 0, 50000, 0, 50000), ("Partner B", 2, 0, 50000, 0, 50000),
+                             ("Reserve & Surplus", 3, 5000, 0, 0, 20000)]),
+        ("Current Assets", [
+            sub("Sundry Debtors", 3, [("Debtor A", 5, 100, 0, 300, 0), ("Debtor B", 4, 0, 0, 0, 40), ("Debtor Z", 6, 0, 0, 0, 0)]),
+            sub("Cash-in-Hand", 3, [("Cash", 3, 500, 0, 1000, 0)]),
+            sub("Bank Accounts", 3, [("HDFC", 4, 94400, 0, 118420, 0)]),
+            sub("Staff Advances", 3, [("Ravi", 5, 0, 0, 50, 0), ("Meena", 5, 0, 0, 70, 0)]),  # a custom sub-group name
+            ("Prepaid", 2, 0, 0, 200, 0)]),
+        ("Sales Accounts", [("Work Done", 3, 0, 0, 0, 2000)]),
+        ("Indirect Expenses", [("Salary", 3, 0, 0, 900, 0), ("Rent", 2, 0, 0, 300, 0)]),
+    ]
+    standalone = ("Profit & Loss A/c", 0, 0, 0, 800, 0)
+
+    def move(od, oc, cd, cc):
+        change = (cd - cc) - (od - oc)
+        return (change, 0) if change >= 0 else (0, -change)
+
+    def vec(leaf):  # od, oc, md, mc, cd, cc
+        _, _, od, oc, cd, cc = leaf
+        md, mc = move(od, oc, cd, cc)
+        return [od, oc, md, mc, cd, cc]
+
+    add = lambda vs: [sum(c) for c in zip(*vs)] if vs else [0] * 6
+    out = []  # (name, indent, bold, vec)
+    tops = []
+    for gname, items in groups:
+        children = []
+        body = []
+        for it in items:
+            if it[0] == "SUB":
+                lv = [vec(l) for l in it[3]]
+                children.append(add(lv))
+                body.append((it[1], it[2], False, add(lv)))
+                body += [(l[0], l[1], False, vec(l)) for l in it[3]]
+            else:
+                children.append(vec(it))
+                body.append((it[0], it[1], False, vec(it)))
+        gv = add(children)
+        tops.append(gv)
+        out.append((gname, 0, True, gv))
+        out += body
+    sv = vec(standalone)
+    tops.append(sv)
+    out.append((standalone[0], 0, False, sv))
+    total = add(tops)
+
+    for name, new in (edit_open or {}).items():       # hand-edited cells: headers are left untouched
+        out = [(n, i, b, [new if k == 0 else v for k, v in enumerate(vv)] if n == name else vv) for n, i, b, vv in out]
+    for name, new in (edit_close or {}).items():
+        out = [(n, i, b, vv[:4] + [new, vv[5]] if n == name else vv) for n, i, b, vv in out]
+
+    wb = Workbook(); ws = wb.active; ws.title = "Sheet1"
+    for i, t in enumerate(["SAMPLE INFRA WORKS PRIVATE LIMITED", "12 Test Road, Ward 5(107),Kaithal,", "Agondh, Haryana-136035, India",
+                           "Contact : +91-9999999999", "E-Mail : test@example.com", "Trial Balance", "1-Apr-25 to 31-Mar-26"], 1):
+        ws.cell(i, 1, t).font = Font(bold=i in (1, 6))
+    ws.cell(9, 1, "Particulars").font = Font(bold=True)
+    ws.cell(9, 2, "1-Apr-25 to 31-Mar-26")
+    labels = [("Opening Balance", 2)] + ([("Transactions", 4)] if transactions else []) + [("Closing Balance", 6 if transactions else 4)]
+    for text, col in labels:
+        ws.cell(10, col, text).font = Font(bold=True)
+        ws.merge_cells(start_row=10, start_column=col, end_row=10, end_column=col + 1)
+        ws.cell(11, col, "Debit"); ws.cell(11, col + 1, "Credit")
+    pick = (lambda v: v) if transactions else (lambda v: [v[0], v[1], v[4], v[5]])
+    r = 12
+    for name, ind, bold, vv in out + [("Grand Total", 3, True, total)]:
+        c = ws.cell(r, 1, name); c.font = Font(bold=bold); c.alignment = Alignment(indent=ind)
+        vals = pick(vv) if transactions else [vv[0], vv[1], vv[4], vv[5]]
+        for k, v in enumerate(vals):
+            if v:
+                ws.cell(r, 2 + k, v).font = Font(bold=bold)
+        r += 1
+    wb.save(path)
+    return path

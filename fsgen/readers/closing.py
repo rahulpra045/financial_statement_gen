@@ -4,7 +4,7 @@ from __future__ import annotations
 from ..grid import Grid
 from ..model import ZERO, Issue, TBMeta, TBRow, Totals, TrialBalance
 from .base import Reader, Score
-from .common import (assign_hierarchy, extract_meta, find_period, find_total_row, is_total_label,
+from .common import (assign_hierarchy, extract_meta, find_period, find_total_row, has_opening_label, is_total_label,
                      match_headers, norm, to_decimal)
 from .detailed import col_letter
 
@@ -18,6 +18,8 @@ class ClosingBalanceReader(Reader):
             cols = match_headers(grid, r)
             if "debit" in cols and "credit" in cols and not any(
                     k in cols for k in ("open_dr", "open_cr", "close_dr", "close_cr")):
+                if has_opening_label(grid, r):  # Opening/Closing groups over Debit/Credit: another layout
+                    continue
                 return r, cols
         return None
 

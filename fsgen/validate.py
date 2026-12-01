@@ -68,6 +68,14 @@ def validate(tb: TrialBalance) -> list:
                    f"{ref_name} (debit {fmt(ref_dr)}, credit {fmt(ref_cr)}).")
         issues.append(Issue("warning", "LEDGER_DETAIL_GAP", msg))
 
+    if tb.meta.has_opening and st and st.open_dr is not None and st.open_cr is not None:
+        odr = sum((r.open_dr for r in leaves), ZERO)
+        ocr = sum((r.open_cr for r in leaves), ZERO)
+        if abs(odr - st.open_dr) > TOL or abs(ocr - st.open_cr) > TOL:
+            issues.append(Issue("warning", "OPENING_DETAIL_GAP",
+                                f"The ledger lines' opening balances add up to debit {fmt(odr)} and credit {fmt(ocr)}, "
+                                f"but the file's opening total is debit {fmt(st.open_dr)} and credit {fmt(st.open_cr)}."))
+
     # 3. Each group's figure against the rows beneath it.
     for g in tb.rows:
         if not g.children:
@@ -79,6 +87,13 @@ def validate(tb: TrialBalance) -> list:
             issues.append(Issue("warning", "GROUP_MISMATCH",
                                 f"'{g.name}' shows {side(g.net_close)} but the rows under it add up to {side(kid_net)} "
                                 f"(difference {fmt(abs(diff))}).", g.source_row))
+        if tb.meta.has_opening:
+            kid_open = sum((k.net_open for k in kids), ZERO)
+            odiff = g.net_open - kid_open
+            if abs(odiff) > TOL:
+                issues.append(Issue("warning", "GROUP_MISMATCH_OPENING",
+                                    f"'{g.name}' opens at {side(g.net_open)} but the rows under it open at {side(kid_open)} "
+                                    f"(difference {fmt(abs(odiff))}).", g.source_row))
 
     # 3b. Each ledger's closing balance must equal opening + debits - credits.
     if tb.meta.has_opening and tb.meta.has_movement:

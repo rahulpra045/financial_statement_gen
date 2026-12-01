@@ -56,6 +56,11 @@ class TBRow:
     def net_open(self) -> Decimal:
         return self.open_dr - self.open_cr
 
+    @property
+    def net_change(self) -> Decimal:
+        """Closing minus opening (debit positive): the year's net movement, even if the file has no movement columns."""
+        return self.net_close - self.net_open
+
 
 @dataclass
 class TBMeta:

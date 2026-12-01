@@ -140,11 +140,11 @@ class Session:
                        for i in self.issues],
             "ledger_totals": {"dr": f(sum((r.close_dr for r in leaves), ZERO)),
                               "cr": f(sum((r.close_cr for r in leaves), ZERO))},
-            "groups": [{"name": g.name, "dr": f(g.close_dr), "cr": f(g.close_cr), "children": len(g.children)}
-                       for g in tb.top_groups()],
+            "groups": [{"name": g.name, "dr": f(g.close_dr), "cr": f(g.close_cr), "odr": f(g.open_dr),
+                        "ocr": f(g.open_cr), "children": len(g.children)} for g in tb.top_groups()],
             "tree": [{"id": r.index, "parent": r.parent, "level": r.level, "name": r.name,
-                      "group": r.is_group, "dr": f(r.close_dr), "cr": f(r.close_cr),
-                      "kids": len(r.children), "row": r.source_row} for r in tb.rows],
+                      "group": r.is_group, "dr": f(r.close_dr), "cr": f(r.close_cr), "odr": f(r.open_dr),
+                      "ocr": f(r.open_cr), "kids": len(r.children), "row": r.source_row} for r in tb.rows],
         }
 
     def issues_csv(self) -> bytes:

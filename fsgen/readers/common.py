@@ -49,7 +49,8 @@ KNOWN_GROUPS = {
         "Fixed Assets", "Indirect Expenses", "Indirect Incomes", "Investments", "Loans (Liability)",
         "Bank OD A/c", "Secured Loans", "Unsecured Loans", "Misc. Expenses (ASSET)",
         "Profit & Loss A/c", "Purchase Accounts", "Sales Accounts", "Suspense A/c", "Suspense Account",
-        "Revenue Accounts", "Opening Stock",
+        "Revenue Accounts", "Opening Stock", "Reserve & Surplus", "Income (Direct/Opr.)",
+        "Expenses (Direct/Mfg.)", "Expenses (Indirect/Admn.)",
     ]
 }
 
@@ -140,10 +141,10 @@ def extract_meta(grid, header_row: int, meta) -> None:
         for t in lines[1:]:
             if norm(t) == "trialbalance" or _PERIOD_RE.search(t):
                 break
-            if re.match(r"(?i)^(e-?mail|phone|ph|mobile|gstin|pan)\b", t):
+            if re.match(r"(?i)^(e-?mail|phone|ph|mobile|contact|gstin|pan)\b", t):
                 continue
             addr.append(t)
-        meta.address = addr
+        meta.address = [a.strip().rstrip(",").strip() for a in addr if a.strip().rstrip(",").strip()]
     p = find_period(grid, header_row)
     if p:
         meta.period_start, meta.period_end = p
@@ -255,3 +256,105 @@ def assign_hierarchy(rows: list, indent_reliable: bool) -> list:
         r.is_group = is_group[i]
         r.path = (rows[r.parent].path if r.parent is not None else ()) + (r.name,)
     return repaired
+
+
+_OPENING_LABEL = re.compile(r"^opening(bal(ance)?)?$")
+
+
+def has_opening_label(grid, header_row: int, lookback: int = 4) -> bool:
+    """True if a column heading such as 'Opening Balance' sits just above a Debit/Credit row."""
+    for r in range(max(0, header_row - lookback), header_row + 1):
+        for c in range(len(grid.rows[r])):
+            if _OPENING_LABEL.match(norm(grid.cell(r, c).value)):
+                return True
+    return False
+
+
+# ---- hierarchy from the amounts themselves (for files whose indentation cannot be trusted) -------------------
+AMOUNT_COLS = ("open_dr", "open_cr", "debit", "credit", "close_dr", "close_cr")
+
+
+def _amt(r) -> tuple:
+    return tuple(getattr(r, c) for c in AMOUNT_COLS)
+
+
+def _is_zero(t: tuple) -> bool:
+    return all(abs(x) <= _TWO_PLACES for x in t)
+
+
+def _same(a: tuple, b: tuple) -> bool:
+    return all(abs(x - y) <= _TWO_PLACES for x, y in zip(a, b))
+
+
+def _plus(a: tuple, b: tuple) -> tuple:
+    return tuple(x + y for x, y in zip(a, b))
+
+
+def _after_zero_rows(rows, i: int, end: int, parent_depth: int) -> int:
+    """Index after any zero-balance rows from i on that are indented deeper than the parent."""
+    while i < end and not rows[i].bold and _is_zero(_amt(rows[i])) and rows[i].depth > parent_depth:
+        i += 1
+    return i
+
+
+def _subgroup_end(rows, i: int, end: int):
+    """If rows[i] is a sub-group (its amounts equal the sum of the rows right after it), the index after its rows."""
+    r = rows[i]
+    target = _amt(r)
+    if _is_zero(target):
+        return None
+    if norm(r.name) not in KNOWN_GROUPS and not (i + 1 < end and rows[i + 1].depth > r.depth):
+        return None  # an unknown name only counts as a sub-group if the next line is indented under it
+    run = tuple(ZERO for _ in AMOUNT_COLS)
+    for j in range(i + 1, end):
+        run = _plus(run, _amt(rows[j]))
+        if _same(run, target):
+            return _after_zero_rows(rows, j + 1, end, r.depth)
+    return None
+
+
+def assign_hierarchy_by_sums(rows: list) -> None:
+    """Sets is_group, parent, level and path using the figures instead of the indentation.
+
+    Bold rows are the main groups. A main group owns the lines after it until their amounts add up to its own;
+    inside it, a line whose amounts equal the lines right after it is a sub-group (Sundry Debtors, Duties & Taxes, ...).
+    Lines left over (for example 'Profit & Loss A/c') are stand-alone top-level lines. If a group's lines never add
+    up to it, every line up to the next main group is kept under it and the import checks report the gap."""
+    n = len(rows)
+    for r in rows:
+        r.parent, r.level, r.is_group, r.path = None, 0, False, (r.name,)
+    zero = tuple(ZERO for _ in AMOUNT_COLS)
+    i = 0
+    while i < n:
+        p = rows[i]
+        if not p.bold:
+            i += 1
+            continue
+        p.is_group = True
+        end = i + 1
+        while end < n and not rows[end].bold:
+            end += 1
+        target, run, k = _amt(p), zero, i + 1
+        matched = _is_zero(target)
+        while k < end and not matched:
+            sub_end = _subgroup_end(rows, k, end)
+            rows[k].parent = i
+            if sub_end:
+                rows[k].is_group = True
+                for m in range(k + 1, sub_end):
+                    rows[m].parent = k
+                run, k = _plus(run, _amt(rows[k])), sub_end
+            else:
+                run, k = _plus(run, _amt(rows[k])), k + 1
+            matched = _same(run, target)
+        if matched:
+            while k < end and _is_zero(_amt(rows[k])) and rows[k].depth > p.depth:
+                rows[k].parent = i
+                k += 1
+            i = k  # anything between here and the next main group stays a stand-alone line
+        else:
+            i = end
+    for r in rows:
+        if r.parent is not None:
+            r.level = rows[r.parent].level + 1
+            r.path = rows[r.parent].path + (r.name,)

@@ -167,7 +167,7 @@ const STEPS = [
 const S = {step:"import", imp:null, sel:{sheet:"", reader:""}, busy:false,
            profile:null, defaults:{ca_name:"",frn:"",m_no:""}, pissues:[], fy:"", clients:[],
            tab:"checks", filter:"all", q:"", tq:"", open:new Set(), dirty:false,
-           upd:{status:null,res:null,msg:"",busy:false,installed:null}, pendingVer:null, cardId:0};
+           upd:{status:null,res:null,msg:"",busy:false,installed:null}, pendingVer:null, cardId:0, hideZero:true};
 
 /* ---------- helpers ---------- */
 function h(tag, attrs, ...kids){
@@ -374,10 +374,14 @@ function tabLedgers(){
   const issues = rowIssueMap(), q = S.tq.toLowerCase();
   const matchIds = new Set();
   if (q){ tree.forEach(r=>{ if (r.name.toLowerCase().includes(q)){ let p=r; while(p){ matchIds.add(p.id); p = p.parent==null?null:byId.get(p.parent);} } }); }
+  const op = !!S.imp.meta.has_opening;
+  const isZero = r => !r.kids && !r.dr && !r.cr && !r.odr && !r.ocr;
+  const hiddenCount = tree.filter(isZero).length;
   const rows = [];
   (function walk(parent){
     for (const r of kids.get(parent)||[]){
       if (q && !matchIds.has(r.id)) continue;
+      if (S.hideZero && isZero(r)) continue;
       rows.push(r);
       if (r.kids && (q || S.open.has(r.id))) walk(r.id);
     }
@@ -387,9 +391,14 @@ function tabLedgers(){
     h("input",{type:"search",placeholder:"Find a ledger or group…",value:S.tq,oninput:debounce(e=>{S.tq=e.target.value;render();const i=$("#view input[type=search]");i&&(i.focus(),i.setSelectionRange(99,99));},250)}),
     h("button",{class:"btn ghost small",onclick:()=>{tree.forEach(r=>{if(r.kids&&r.level<2)S.open.add(r.id);});render();}},"Expand main groups"),
     h("button",{class:"btn ghost small",onclick:()=>{S.open.clear();render();}},"Collapse all"),
+    h("label",{class:"row",style:"font-weight:400;gap:6px"},
+      h("input",{type:"checkbox",checked:S.hideZero,onchange:e=>{S.hideZero=e.target.checked;render();}}),
+      "Hide ledgers with no balance"+(S.hideZero&&hiddenCount?" ("+hiddenCount+" hidden)":"")),
     h("span",{class:"muted"},"Red and amber dots mark rows with checks.")));
   wrap.append(h("div",{class:"tbl scroll"},h("table",{},
-    h("thead",{},h("tr",{},h("th",{},"Group / ledger"),h("th",{class:"num",style:"width:150px"},"Closing Dr"),h("th",{class:"num",style:"width:150px"},"Closing Cr"),h("th",{class:"num",style:"width:70px"},"Row"))),
+    h("thead",{},h("tr",{},h("th",{},"Group / ledger"),
+      op?[h("th",{class:"num",style:"width:130px"},"Opening Dr"),h("th",{class:"num",style:"width:130px"},"Opening Cr")]:null,
+      h("th",{class:"num",style:"width:140px"},"Closing Dr"),h("th",{class:"num",style:"width:140px"},"Closing Cr"),h("th",{class:"num",style:"width:60px"},"Row"))),
     h("tbody",{},rows.map(r=>{
       const fl = issues.get(r.row);
       const open = q || S.open.has(r.id);
@@ -397,16 +406,23 @@ function tabLedgers(){
         h("td",{style:"padding-left:"+(12+r.level*22)+"px"},
           r.kids ? h("span",{class:"tog",onclick:()=>{open&&!q?S.open.delete(r.id):S.open.add(r.id);render();}},open?"▾":"▸") : h("span",{class:"tog"}),
           r.name, fl?h("span",{class:"flag "+fl.sev,title:fl.msgs.join("\n")}):null),
+        op?[h("td",{class:"num"},money(r.odr)),h("td",{class:"num"},money(r.ocr))]:null,
         h("td",{class:"num"},money(r.dr)),h("td",{class:"num"},money(r.cr)),h("td",{class:"num"},r.row));
     })))));
   return wrap;
 }
 function tabGroups(){
-  const g = S.imp.groups;
+  const g = S.imp.groups, op = !!S.imp.meta.has_opening, sum = k => g.reduce((a,x)=>a+(x[k]||0),0);
   return h("div",{class:"tbl"},h("table",{},
-    h("thead",{},h("tr",{},h("th",{},"Main group"),h("th",{class:"num"},"Closing Dr"),h("th",{class:"num"},"Closing Cr"),h("th",{class:"num"},"Items"))),
-    h("tbody",{},g.map(x=>h("tr",{},h("td",{},x.name),h("td",{class:"num"},money(x.dr)),h("td",{class:"num"},money(x.cr)),h("td",{class:"num"},x.children))),
-      h("tr",{class:"grp"},h("td",{},"Total of main groups"),h("td",{class:"num"},money(g.reduce((a,x)=>a+x.dr,0))),h("td",{class:"num"},money(g.reduce((a,x)=>a+x.cr,0))),h("td",{})))));
+    h("thead",{},h("tr",{},h("th",{},"Main group"),
+      op?[h("th",{class:"num"},"Opening Dr"),h("th",{class:"num"},"Opening Cr")]:null,
+      h("th",{class:"num"},"Closing Dr"),h("th",{class:"num"},"Closing Cr"),h("th",{class:"num"},"Items"))),
+    h("tbody",{},g.map(x=>h("tr",{},h("td",{},x.name),
+        op?[h("td",{class:"num"},money(x.odr)),h("td",{class:"num"},money(x.ocr))]:null,
+        h("td",{class:"num"},money(x.dr)),h("td",{class:"num"},money(x.cr)),h("td",{class:"num"},x.children))),
+      h("tr",{class:"grp"},h("td",{},"Total"),
+        op?[h("td",{class:"num"},money(sum("odr"))),h("td",{class:"num"},money(sum("ocr")))]:null,
+        h("td",{class:"num"},money(sum("dr"))),h("td",{class:"num"},money(sum("cr"))),h("td",{})))));
 }
 
 /* ---------- 3. client details ---------- */

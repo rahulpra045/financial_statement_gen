@@ -1,4 +1,4 @@
-# FS Generator (fsgen) v0.4.1
+# FS Generator (fsgen) v0.5.0
 
 Reads a Tally trial balance in any supported layout, checks it, and collects the client details the
 statements need. Statement generation (balance sheet, P&L, notes, tax) is the next stage.
@@ -24,11 +24,21 @@ Saved clients and your default CA details live in `%APPDATA%\fsgen` and are neve
 Installed updates live in `%APPDATA%\fsgen\app`; delete that folder to go back to the version in the unzipped folder.
 If the program fails to start, a message appears and the details are saved in `%APPDATA%\fsgen\logs\error.log`.
 
+## Trial balance layouts it reads
+
+| Layout | How it looks |
+|---|---|
+| Detailed | One header row: Opening Dr/Cr, Debit, Credit, Closing Dr/Cr; groups shown by indentation |
+| Closing only | Particulars, Debit, Credit (closing balances), main groups in bold |
+| Opening and closing under two-row headers | "Opening Balance" and "Closing Balance" (and optionally "Transactions") each over Debit and Credit. Groups are worked out from the amounts because the indentation is unreliable; a stand-alone "Profit & Loss A/c" line is kept as a top-level line. Movement is closing minus opening when there are no transaction columns. |
+
+New layouts are added as small "readers" (see `fsgen/readers/`); the app picks the right one by itself.
+
 ## The screens
 
 1. **Import** - choose or drop the Excel/CSV file. The format and sheet are detected; you can override both.
-2. **Review** - error/warning/note counts, a filterable list of checks, the ledger tree with problem
-   markers, and the main groups. Download the checks as CSV.
+2. **Review** - error/warning/note counts, a filterable list of checks, the ledger tree (with opening balances when the
+   file has them, and a switch to hide ledgers with no balance) with problem markers, and the main groups. Download the checks as CSV.
 3. **Client details** - company, CIN, financial year (filled from the file where possible), CA name /
    FRN / membership number (saved defaults, changeable per client), UDIN (always per client),
    place and date, directors with DIN, shareholders, related parties. Save clients and reopen them later.

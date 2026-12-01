@@ -68,15 +68,29 @@ def fy_label(start: str, end: str) -> str:
     return f"{a.year}-{str(b.year)[2:]}" if a.year != b.year else str(a.year)
 
 
+_STATES = {x.lower() for x in (
+    "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Gujarat", "Haryana",
+    "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya",
+    "Mizoram", "Nagaland", "Odisha", "Orissa", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura",
+    "Uttar Pradesh", "Uttarakhand", "Uttaranchal", "West Bengal", "Jammu and Kashmir", "Jammu & Kashmir", "Ladakh",
+    "Puducherry", "Pondicherry", "Andaman and Nicobar Islands", "Lakshadweep")}
+
+
 def _city_from_address(lines: list) -> str:
-    """City from the address lines: text in brackets, else the word(s) before a 6-digit PIN code."""
-    text = ", ".join(lines)
-    m = re.search(r"\(([^)]+)\)", text)
-    if m:
-        return m.group(1).strip()
-    m = re.search(r"([A-Za-z][A-Za-z .]*?)\s*[-,]?\s*\b\d{6}\b", text)
-    if m:
-        return m.group(1).split(",")[-1].strip(" -.")
+    """The place name just before the PIN code, skipping the state name and bracketed numbers."""
+    text = ", ".join(l.strip().rstrip(",") for l in lines if l.strip())
+    text = re.sub(r",?\s*India\s*$", "", text, flags=re.I)
+    m = re.search(r"\b\d{6}\b", text)
+    if not m:
+        return ""
+    segs = [x.strip() for x in text[:m.start()].rstrip(" -,").split(",") if x.strip()]
+    while segs:
+        cand = re.sub(r"\(\s*\d+\s*\)", "", segs[-1])        # "Agondh(107)" -> "Agondh"
+        cand = re.sub(r"[()]", "", cand).strip(" -")
+        if cand.lower() in _STATES or not re.search(r"[A-Za-z]{2}", cand):
+            segs.pop()
+            continue
+        return cand
     return ""
 
 
@@ -95,7 +109,7 @@ def prefill(tb, settings: dict, today: Optional[date] = None) -> ClientProfile:
     if tb is not None:
         m = tb.meta
         p.company = m.company or ""
-        p.address = ", ".join(m.address)
+        p.address = ", ".join(a.strip().rstrip(",") for a in m.address)
         p.city = _city_from_address(m.address)
         if m.period_start and m.period_end:
             p.fy_start, p.fy_end = m.period_start.isoformat(), m.period_end.isoformat()
