@@ -1,0 +1,702 @@
+{
+ "notes": [
+  {
+   "no": 3,
+   "title": "Share capital",
+   "lines": [
+    "n3.share_capital"
+   ]
+  },
+  {
+   "no": 4,
+   "title": "Reserves and surplus",
+   "lines": [
+    "n4.reserves"
+   ]
+  },
+  {
+   "no": 5,
+   "title": "Long-term borrowings",
+   "lines": [
+    "n5.secured_loans",
+    "n5.unsecured_loans"
+   ]
+  },
+  {
+   "no": 6,
+   "title": "Deferred tax asset / (liability), net",
+   "lines": [
+    "n6.deferred_tax"
+   ]
+  },
+  {
+   "no": 7,
+   "title": "Short-term borrowings",
+   "lines": [
+    "n7.bank_overdraft",
+    "n7.loans_directors",
+    "n7.unsecured_loans"
+   ]
+  },
+  {
+   "no": 8,
+   "title": "Trade payables",
+   "lines": [
+    "n8.trade_payables"
+   ]
+  },
+  {
+   "no": 9,
+   "title": "Other current liabilities",
+   "lines": [
+    "n9.statutory_dues",
+    "n9.employee_payables",
+    "n9.expenses_payable",
+    "n9.advances_customers",
+    "n9.current_maturities",
+    "n9.other_payables"
+   ]
+  },
+  {
+   "no": 10,
+   "title": "Short-term provisions",
+   "lines": [
+    "n10.tax_provision",
+    "n10.employee_provisions",
+    "n10.other_provisions"
+   ]
+  },
+  {
+   "no": 11,
+   "title": "Property, plant and equipment",
+   "lines": [
+    "n11.ppe"
+   ]
+  },
+  {
+   "no": 12,
+   "title": "Inventories",
+   "lines": [
+    "n12.inventories"
+   ]
+  },
+  {
+   "no": 13,
+   "title": "Trade receivables",
+   "lines": [
+    "n13.receivables"
+   ]
+  },
+  {
+   "no": 14,
+   "title": "Cash and cash equivalents",
+   "lines": [
+    "n14.cash",
+    "n14.bank"
+   ]
+  },
+  {
+   "no": 15,
+   "title": "Other current assets",
+   "lines": [
+    "n15.gov_balances",
+    "n15.advances_suppliers",
+    "n15.prepaid",
+    "n15.deposits",
+    "n15.loans_advances",
+    "n15.other"
+   ]
+  }
+ ],
+ "pl_notes": [
+  {
+   "no": 16,
+   "title": "Revenue from operations"
+  },
+  {
+   "no": 17,
+   "title": "Other income"
+  },
+  {
+   "no": 18,
+   "title": "Cost of materials consumed and direct expenses"
+  },
+  {
+   "no": 19,
+   "title": "Employee benefits expense"
+  },
+  {
+   "no": 20,
+   "title": "Finance costs"
+  },
+  {
+   "no": 21,
+   "title": "Other expenses"
+  }
+ ],
+ "targets": {
+  "n3.share_capital": {
+   "note": 3,
+   "label": "Equity share capital",
+   "side": "liability"
+  },
+  "n4.reserves": {
+   "note": 4,
+   "label": "Reserves and surplus (as per books)",
+   "side": "liability"
+  },
+  "n5.secured_loans": {
+   "note": 5,
+   "label": "Term loans from banks / financial institutions (secured)",
+   "side": "liability"
+  },
+  "n5.unsecured_loans": {
+   "note": 5,
+   "label": "Other long-term loans (unsecured)",
+   "side": "liability"
+  },
+  "n6.deferred_tax": {
+   "note": 6,
+   "label": "Deferred tax asset / (liability), net",
+   "side": "asset"
+  },
+  "n7.bank_overdraft": {
+   "note": 7,
+   "label": "Bank overdraft / cash credit",
+   "side": "liability"
+  },
+  "n7.loans_directors": {
+   "note": 7,
+   "label": "Loans from directors and related parties",
+   "side": "liability"
+  },
+  "n7.unsecured_loans": {
+   "note": 7,
+   "label": "Unsecured loans repayable on demand",
+   "side": "liability"
+  },
+  "n8.trade_payables": {
+   "note": 8,
+   "label": "Trade payables",
+   "side": "liability"
+  },
+  "n9.statutory_dues": {
+   "note": 9,
+   "label": "Statutory dues payable (GST, TDS and others)",
+   "side": "liability"
+  },
+  "n9.employee_payables": {
+   "note": 9,
+   "label": "Salary, wages and remuneration payable",
+   "side": "liability"
+  },
+  "n9.expenses_payable": {
+   "note": 9,
+   "label": "Expenses payable",
+   "side": "liability"
+  },
+  "n9.advances_customers": {
+   "note": 9,
+   "label": "Advances from customers",
+   "side": "liability"
+  },
+  "n9.current_maturities": {
+   "note": 9,
+   "label": "Current maturities of long-term borrowings",
+   "side": "liability"
+  },
+  "n9.other_payables": {
+   "note": 9,
+   "label": "Other payables",
+   "side": "liability"
+  },
+  "n10.tax_provision": {
+   "note": 10,
+   "label": "Provision for income tax",
+   "side": "liability"
+  },
+  "n10.employee_provisions": {
+   "note": 10,
+   "label": "Provision for employee benefits",
+   "side": "liability"
+  },
+  "n10.other_provisions": {
+   "note": 10,
+   "label": "Other provisions",
+   "side": "liability"
+  },
+  "n11.ppe": {
+   "note": 11,
+   "label": "Property, plant and equipment (net block as per books)",
+   "side": "asset"
+  },
+  "n12.inventories": {
+   "note": 12,
+   "label": "Inventories (stock-in-hand)",
+   "side": "asset"
+  },
+  "n13.receivables": {
+   "note": 13,
+   "label": "Trade receivables",
+   "side": "asset"
+  },
+  "n14.cash": {
+   "note": 14,
+   "label": "Cash in hand",
+   "side": "asset"
+  },
+  "n14.bank": {
+   "note": 14,
+   "label": "Balances with banks",
+   "side": "asset"
+  },
+  "n15.gov_balances": {
+   "note": 15,
+   "label": "Balances with government authorities (GST input, TDS, advance tax)",
+   "side": "asset"
+  },
+  "n15.advances_suppliers": {
+   "note": 15,
+   "label": "Advances to suppliers",
+   "side": "asset"
+  },
+  "n15.prepaid": {
+   "note": 15,
+   "label": "Prepaid expenses",
+   "side": "asset"
+  },
+  "n15.deposits": {
+   "note": 15,
+   "label": "Security deposits",
+   "side": "asset"
+  },
+  "n15.loans_advances": {
+   "note": 15,
+   "label": "Loans and advances",
+   "side": "asset"
+  },
+  "n15.other": {
+   "note": 15,
+   "label": "Other current assets",
+   "side": "asset"
+  },
+  "n16.revenue": {
+   "note": 16,
+   "label": "Revenue from operations",
+   "side": "income"
+  },
+  "n17.other_income": {
+   "note": 17,
+   "label": "Other income",
+   "side": "income"
+  },
+  "n18.materials": {
+   "note": 18,
+   "label": "Purchases of materials",
+   "side": "expense"
+  },
+  "n18.direct": {
+   "note": 18,
+   "label": "Direct expenses",
+   "side": "expense"
+  },
+  "n18.inventory_change": {
+   "note": 18,
+   "label": "Opening / closing stock adjustments",
+   "side": "expense"
+  },
+  "n19.employee": {
+   "note": 19,
+   "label": "Employee benefits expense",
+   "side": "expense"
+  },
+  "n20.finance": {
+   "note": 20,
+   "label": "Finance costs",
+   "side": "expense"
+  },
+  "n21.other_exp": {
+   "note": 21,
+   "label": "Other expenses",
+   "side": "expense"
+  },
+  "pl.depreciation": {
+   "note": null,
+   "label": "Depreciation",
+   "side": "expense"
+  },
+  "pl.tax": {
+   "note": null,
+   "label": "Income tax expense booked as an expense",
+   "side": "expense"
+  },
+  "net.gst": {
+   "note": null,
+   "label": "GST (input credit set off against output)",
+   "side": "net",
+   "liability": "n9.statutory_dues",
+   "asset": "n15.gov_balances"
+  },
+  "memo.pl_account": {
+   "note": null,
+   "label": "Profit & Loss A/c line (the result Tally shows; not a balance sheet item)",
+   "side": "memo"
+  },
+  "x.ignore": {
+   "note": null,
+   "label": "Ignore (not part of the statements)",
+   "side": "memo"
+  }
+ },
+ "rules": [
+  {
+   "match": {
+    "name": "^profit\\s*(&|and)\\s*loss"
+   },
+   "debit": "memo.pl_account",
+   "credit": "memo.pl_account"
+  },
+  {
+   "match": {
+    "name": "deferred tax|deffered tax|^dta$|^dtl$"
+   },
+   "debit": "n6.deferred_tax",
+   "credit": "n6.deferred_tax"
+  },
+  {
+   "match": {
+    "top": "current liabilities|current assets",
+    "name": "\\bgst\\b|cgst|sgst|igst|\\binput\\b|\\boutput\\b|\\bitc\\b"
+   },
+   "debit": "net.gst",
+   "credit": "net.gst"
+  },
+  {
+   "match": {
+    "top": "capital account",
+    "name": "reserve|surplus|retained|profit|p\\s*&\\s*l"
+   },
+   "debit": "n4.reserves",
+   "credit": "n4.reserves"
+  },
+  {
+   "match": {
+    "group": "reserves?\\s*(&|and)\\s*surplus"
+   },
+   "debit": "n4.reserves",
+   "credit": "n4.reserves"
+  },
+  {
+   "match": {
+    "top": "capital account"
+   },
+   "debit": "n3.share_capital",
+   "credit": "n3.share_capital"
+  },
+  {
+   "match": {
+    "group": "bank od|overdraft|cash credit"
+   },
+   "debit": "n14.bank",
+   "credit": "n7.bank_overdraft"
+  },
+  {
+   "match": {
+    "group": "^secured loans?$"
+   },
+   "debit": "n5.secured_loans",
+   "credit": "n5.secured_loans"
+  },
+  {
+   "match": {
+    "top": "loans \\(liability\\)",
+    "name": "director|promoter"
+   },
+   "debit": "n15.loans_advances",
+   "credit": "n7.loans_directors"
+  },
+  {
+   "match": {
+    "group": "^unsecured loans?$"
+   },
+   "debit": "n15.loans_advances",
+   "credit": "n7.unsecured_loans"
+  },
+  {
+   "match": {
+    "top": "loans \\(liability\\)"
+   },
+   "debit": "n15.loans_advances",
+   "credit": "n5.secured_loans"
+  },
+  {
+   "match": {
+    "group": "^duties\\s*(&|and)\\s*taxes$"
+   },
+   "debit": "n15.gov_balances",
+   "credit": "n9.statutory_dues"
+  },
+  {
+   "match": {
+    "group": "^sundry creditors$"
+   },
+   "debit": "n15.advances_suppliers",
+   "credit": "n8.trade_payables"
+  },
+  {
+   "match": {
+    "name": "provision.*tax|tax provision",
+    "top": "current liabilities|provisions"
+   },
+   "debit": "n15.other",
+   "credit": "n10.tax_provision"
+  },
+  {
+   "match": {
+    "name": "provision.*(gratuity|bonus|leave|employee|salary)",
+    "top": "current liabilities|provisions"
+   },
+   "debit": "n15.other",
+   "credit": "n10.employee_provisions"
+  },
+  {
+   "match": {
+    "group": "^provisions?$"
+   },
+   "debit": "n15.other",
+   "credit": "n10.other_provisions"
+  },
+  {
+   "match": {
+    "name": "^provision",
+    "top": "current liabilities"
+   },
+   "debit": "n15.other",
+   "credit": "n10.other_provisions"
+  },
+  {
+   "match": {
+    "group": "salary|wages?|remuneration|employee",
+    "top": "current liabilities"
+   },
+   "debit": "n15.other",
+   "credit": "n9.employee_payables"
+  },
+  {
+   "match": {
+    "name": "advance (received|from)|customer advance|advance against",
+    "top": "current liabilities"
+   },
+   "debit": "n15.other",
+   "credit": "n9.advances_customers"
+  },
+  {
+   "match": {
+    "name": "current maturit",
+    "top": "current liabilities"
+   },
+   "debit": "n15.other",
+   "credit": "n9.current_maturities"
+  },
+  {
+   "match": {
+    "name": "salary|wages?|remuneration|bonus|\\bpf\\b|\\besi\\b|staff|employee|director",
+    "top": "current liabilities"
+   },
+   "debit": "n15.other",
+   "credit": "n9.employee_payables"
+  },
+  {
+   "match": {
+    "name": "payable|outstanding|audit|accounting|professional|legal|rent|electricity|telephone|expenses",
+    "top": "current liabilities"
+   },
+   "debit": "n15.other",
+   "credit": "n9.expenses_payable"
+  },
+  {
+   "match": {
+    "top": "current liabilities"
+   },
+   "debit": "n15.other",
+   "credit": "n9.other_payables"
+  },
+  {
+   "match": {
+    "top": "fixed assets"
+   },
+   "debit": "n11.ppe",
+   "credit": "n11.ppe"
+  },
+  {
+   "match": {
+    "group": "^sundry debtors$"
+   },
+   "debit": "n13.receivables",
+   "credit": "n9.advances_customers"
+  },
+  {
+   "match": {
+    "group": "^stock[- ]in[- ]hand$"
+   },
+   "debit": "n12.inventories",
+   "credit": "n12.inventories"
+  },
+  {
+   "match": {
+    "group": "^cash[- ]in[- ]hand$"
+   },
+   "debit": "n14.cash",
+   "credit": "n14.cash"
+  },
+  {
+   "match": {
+    "group": "^bank accounts?$"
+   },
+   "debit": "n14.bank",
+   "credit": "n7.bank_overdraft"
+  },
+  {
+   "match": {
+    "group": "^deposits? \\(asset\\)$"
+   },
+   "debit": "n15.deposits",
+   "credit": "n15.deposits"
+  },
+  {
+   "match": {
+    "group": "loans\\s*(&|and)\\s*advances \\(asset\\)",
+    "name": "security|deposit"
+   },
+   "debit": "n15.deposits",
+   "credit": "n15.deposits"
+  },
+  {
+   "match": {
+    "group": "loans\\s*(&|and)\\s*advances \\(asset\\)"
+   },
+   "debit": "n15.loans_advances",
+   "credit": "n15.loans_advances"
+  },
+  {
+   "match": {
+    "top": "current assets",
+    "name": "\\btds\\b|\\btcs\\b|advance tax|income tax|\\bgst\\b|cgst|sgst|igst|\\binput\\b|\\bitc\\b"
+   },
+   "debit": "n15.gov_balances",
+   "credit": "n9.statutory_dues"
+  },
+  {
+   "match": {
+    "top": "current assets",
+    "name": "prepaid"
+   },
+   "debit": "n15.prepaid",
+   "credit": "n15.prepaid"
+  },
+  {
+   "match": {
+    "top": "current assets",
+    "name": "advance"
+   },
+   "debit": "n15.advances_suppliers",
+   "credit": "n15.advances_suppliers"
+  },
+  {
+   "match": {
+    "top": "current assets"
+   },
+   "debit": "n15.other",
+   "credit": "n9.other_payables"
+  },
+  {
+   "match": {
+    "top": "misc\\.? expenses"
+   },
+   "debit": "n15.other",
+   "credit": "n15.other"
+  },
+  {
+   "match": {
+    "top": "revenue accounts",
+    "name": "^sales?\\b|work done|contract receipt"
+   },
+   "debit": "n16.revenue",
+   "credit": "n16.revenue"
+  },
+  {
+   "match": {
+    "top": "revenue accounts",
+    "name": "^purchases?\\b"
+   },
+   "debit": "n18.materials",
+   "credit": "n18.materials"
+  },
+  {
+   "match": {
+    "group": "^sales accounts$|income \\(direct|^direct incomes?$"
+   },
+   "debit": "n16.revenue",
+   "credit": "n16.revenue"
+  },
+  {
+   "match": {
+    "group": "^indirect incomes?$|income \\(indirect"
+   },
+   "debit": "n17.other_income",
+   "credit": "n17.other_income"
+  },
+  {
+   "match": {
+    "name": "^(opening|closing) stock"
+   },
+   "debit": "n18.inventory_change",
+   "credit": "n18.inventory_change"
+  },
+  {
+   "match": {
+    "group": "^purchase accounts$"
+   },
+   "debit": "n18.materials",
+   "credit": "n18.materials"
+  },
+  {
+   "match": {
+    "group": "^direct expenses$|expenses \\(direct"
+   },
+   "debit": "n18.direct",
+   "credit": "n18.direct"
+  },
+  {
+   "match": {
+    "group": "indirect expenses|expenses \\(indirect",
+    "name": "depreciation"
+   },
+   "debit": "pl.depreciation",
+   "credit": "pl.depreciation"
+  },
+  {
+   "match": {
+    "group": "indirect expenses|expenses \\(indirect",
+    "name": "^interest(?!.*(tds|tax|gst|late|delay))|loan processing|finance charge"
+   },
+   "debit": "n20.finance",
+   "credit": "n20.finance"
+  },
+  {
+   "match": {
+    "group": "indirect expenses|expenses \\(indirect",
+    "name": "salary|wages?|remuneration|bonus|staff welfare|\\bpf\\b|\\besi\\b|gratuity|employee|director"
+   },
+   "debit": "n19.employee",
+   "credit": "n19.employee"
+  },
+  {
+   "match": {
+    "group": "indirect expenses|expenses \\(indirect"
+   },
+   "debit": "n21.other_exp",
+   "credit": "n21.other_exp"
+  }
+ ]
+}

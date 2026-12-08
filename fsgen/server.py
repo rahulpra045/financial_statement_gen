@@ -11,6 +11,7 @@ import shutil
 import tempfile
 import threading
 import time
+from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
@@ -18,10 +19,14 @@ from urllib.parse import parse_qs, unquote, urlparse
 from . import __version__
 from .detect import detect
 from .grid import UnsupportedFile
+from .mapping import load_rules, resolve
 from .model import ZERO
 from .profile import ClientProfile, fy_label, prefill, validate_profile
 from .readers import READERS
-from .settings import list_clients, load_client, load_settings, save_client, save_settings
+from .settings import (list_clients, load_client, load_mapping_memory, load_settings, save_client,
+                       save_mapping_memory, save_settings)
+from .statements import build_statements, jsonable
+from .readers.common import norm
 from .validate import validate
 
 MAX_UPLOAD = 60 * 1024 * 1024
@@ -42,6 +47,7 @@ class Session:
         self.detection = None
         self.error = None
         self.profile = None
+        self.mapping_overrides = {}  # this client's choices: {"Group / Ledger": {"debit": id, "credit": id}}
         self.last_ping = None
         self.lock = threading.Lock()
         self.release = None  # last release found by "check for updates"
@@ -62,6 +68,7 @@ class Session:
         self.path.write_bytes(data)
         self.filename = Path(filename).name
         self.profile = None
+        self.mapping_overrides = {}
         return self.read(None, None)
 
     def read(self, sheet, reader) -> dict:
@@ -154,6 +161,45 @@ class Session:
         for i in self.issues:
             w.writerow([i.severity, i.code, i.message, i.source_row or ""])
         return ("\ufeff" + buf.getvalue()).encode("utf-8")  # BOM so Excel shows rupee/unicode text correctly
+
+    # ---- mapping and statements ------------------------------------------------------------
+    def entries(self) -> list:
+        return resolve(self.tb, self.mapping_overrides, load_mapping_memory(self.home))
+
+    def mapping_payload(self) -> dict:
+        rules = load_rules()
+        titles = {n["no"]: n["title"] for n in rules["notes"]}
+        titles.update({n["no"]: n["title"] for n in rules["pl_notes"]})
+        targets = [{"id": k, "note": v["note"], "label": v["label"], "side": v["side"]} for k, v in rules["targets"].items()]
+        sections, seen = [], {}
+        for t in targets:
+            title = f"Note {t['note']} \u2013 {titles.get(t['note'], '')}" if t["note"] else "Other"
+            if title not in seen:
+                seen[title] = {"title": title, "ids": []}
+                sections.append(seen[title])
+            seen[title]["ids"].append(t["id"])
+        leaves = [{"key": e.key, "name": e.row.name, "group": " / ".join(e.row.path[:-1]), "open": float(e.row.net_open),
+                   "close": float(e.row.net_close), "debit": e.debit, "credit": e.credit, "source": e.source,
+                   "has_balance": e.has_balance} for e in self.entries()]
+        with_bal = [x for x in leaves if x["has_balance"]]
+        return {"ok": True, "targets": targets, "sections": sections, "leaves": leaves, "has_opening": self.tb.meta.has_opening,
+                "summary": {"with_balance": len(with_bal), "unmapped": sum(1 for x in with_bal if x["source"] == "none"),
+                            "changed": sum(1 for x in with_bal if x["source"] == "client")}}
+
+    def statements_payload(self) -> dict:
+        st = jsonable(build_statements(self.tb, self.entries()))
+        end = self.tb.meta.period_end
+        prof = self.profile or {}
+        try:
+            end = date.fromisoformat(prof.get("fy_end", "")) or end
+        except ValueError:
+            pass
+        label = lambda d: d.strftime("%d-%b-%Y") if d else ""
+        prev = None
+        if end:
+            import calendar
+            prev = date(end.year - 1, end.month, min(end.day, calendar.monthrange(end.year - 1, end.month)[1]))
+        return {"ok": True, **st, "cy_label": label(end), "py_label": label(prev)}
 
     # ---- client profile --------------------------------------------------------------------
     def current_profile(self) -> dict:
@@ -363,6 +409,37 @@ def _make_handler(session: Session, token: str):
                     raise ValueError("Choose a file first.")
                 d = self._read_json()
                 return self._json(session.read(d.get("sheet") or None, d.get("reader") or None))
+            if method == "GET" and path == "/api/mapping":
+                if session.tb is None:
+                    raise ValueError("Import a trial balance first.")
+                return self._json(session.mapping_payload())
+            if method == "POST" and path == "/api/mapping/set":
+                if session.tb is None:
+                    raise ValueError("Import a trial balance first.")
+                d = self._read_json()
+                targets = load_rules()["targets"]
+                target = d.get("target") or None
+                if target is not None and target not in targets:
+                    raise ValueError("Unknown line.")
+                names = {e.key: e.row.name for e in session.entries()}
+                keys = [k for k in d.get("keys", []) if k in names]
+                memory = load_mapping_memory(home)
+                forgot = False
+                for k in keys:
+                    if target is None:  # back to the default rules: forget this client's choice and the remembered one
+                        session.mapping_overrides.pop(k, None)
+                        forgot = memory.pop(norm(names[k]), None) is not None or forgot
+                    else:
+                        session.mapping_overrides[k] = {"debit": target, "credit": target}
+                        if d.get("remember", True):
+                            memory[norm(names[k])] = {"debit": target, "credit": target}
+                if forgot or (target is not None and d.get("remember", True)):
+                    save_mapping_memory(memory, home)
+                return self._json({"ok": True, "changed": len(keys)})
+            if method == "GET" and path == "/api/statements":
+                if session.tb is None:
+                    raise ValueError("Import a trial balance first.")
+                return self._json(session.statements_payload())
             if method == "GET" and path == "/api/profile":
                 prof = session.current_profile()
                 return self._json({"profile": prof, "defaults": load_settings(home)["signatory"],
@@ -370,10 +447,12 @@ def _make_handler(session: Session, token: str):
             if method == "POST" and path == "/api/profile/validate":
                 d = self._read_json().get("profile", {})
                 session.profile = ClientProfile.from_dict(d).to_dict()
+                session.profile["mapping_overrides"] = session.mapping_overrides
                 return self._json(session.profile_report(session.profile))
             if method == "POST" and path == "/api/profile/save":
                 d = self._read_json().get("profile", {})
                 prof = ClientProfile.from_dict(d).to_dict()
+                prof["mapping_overrides"] = session.mapping_overrides
                 session.profile = prof
                 name = save_client(prof, home)
                 if prof["sign_place"].strip():
@@ -387,6 +466,7 @@ def _make_handler(session: Session, token: str):
             if method == "POST" and path == "/api/clients/load":
                 prof = ClientProfile.from_dict(load_client(self._read_json().get("file", ""), home)).to_dict()
                 session.profile = prof
+                session.mapping_overrides = prof.get("mapping_overrides", {})
                 return self._json({"profile": prof, "defaults": load_settings(home)["signatory"],
                                    **session.profile_report(prof)})
             if method == "GET" and path == "/api/export/issues.csv":

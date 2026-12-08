@@ -106,6 +106,9 @@ def _self_test(out_path):
         res = session.import_file(f.read_bytes(), "t.xlsx")
         assert res.get("ok") and res["meta"]["rows"] == 2 and res["ledger_totals"]["dr"] == 100, f"import failed: {res}"
         lines.append("trial balance imported")
+        stm = session.statements_payload()
+        assert stm.get("ok") and len(stm["notes"]) == 13 and session.mapping_payload()["leaves"], "statements could not be built"
+        lines.append("notes and balance sheet built")
         httpd.shutdown()
         session.cleanup()
     except Exception:

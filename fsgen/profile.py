@@ -38,6 +38,7 @@ class ClientProfile:
     directors: list = field(default_factory=lambda: [Person(), Person()])
     shareholders: list = field(default_factory=lambda: ["", ""])
     related_parties: list = field(default_factory=list)
+    mapping_overrides: dict = field(default_factory=dict)  # {"Group / Ledger": {"debit": line id, "credit": line id}}
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -57,6 +58,9 @@ class ClientProfile:
             p.shareholders = [str(x) for x in d["shareholders"]]
         if isinstance(d.get("related_parties"), list):
             p.related_parties = [str(x) for x in d["related_parties"]]
+        if isinstance(d.get("mapping_overrides"), dict):
+            p.mapping_overrides = {str(k): {"debit": v.get("debit"), "credit": v.get("credit")}
+                                   for k, v in d["mapping_overrides"].items() if isinstance(v, dict)}
         return p
 
 

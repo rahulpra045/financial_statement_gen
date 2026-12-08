@@ -113,3 +113,17 @@ def list_clients(home=None) -> list:
             "modified": datetime.fromtimestamp(p.stat().st_mtime).strftime("%d-%m-%Y %H:%M"),
         })
     return out
+
+
+def load_mapping_memory(home=None) -> dict:
+    """Ledger name -> line choices you made for earlier clients."""
+    path = app_dir(home) / "mapping_memory.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, dict)} if isinstance(data, dict) else {}
+
+
+def save_mapping_memory(memory: dict, home=None) -> None:
+    _atomic_write(app_dir(home) / "mapping_memory.json", memory)

@@ -161,13 +161,15 @@ const TOKEN = "__TOKEN__";
 const STEPS = [
   {id:"import",  label:"Import",          sub:"Trial balance file"},
   {id:"review",  label:"Review",          sub:"Checks and ledgers"},
+  {id:"mapping", label:"Mapping",         sub:"Ledgers to notes"},
   {id:"client",  label:"Client details",  sub:"Company, CA, directors"},
-  {id:"generate",label:"Generate",        sub:"Statements"},
+  {id:"generate",label:"Statements",      sub:"Notes and balance sheet"},
 ];
 const S = {step:"import", imp:null, sel:{sheet:"", reader:""}, busy:false,
            profile:null, defaults:{ca_name:"",frn:"",m_no:""}, pissues:[], fy:"", clients:[],
            tab:"checks", filter:"all", q:"", tq:"", open:new Set(), dirty:false,
-           upd:{status:null,res:null,msg:"",busy:false,installed:null}, pendingVer:null, cardId:0, hideZero:true};
+           upd:{status:null,res:null,msg:"",busy:false,installed:null}, pendingVer:null, cardId:0, hideZero:true,
+           map:{data:null, filter:"all", q:"", hide:true}, stm:null, stab:"bs", open2:new Set()};
 
 /* ---------- helpers ---------- */
 function h(tag, attrs, ...kids){
@@ -205,13 +207,15 @@ function debounce(fn, ms){ let t; return (...a)=>{ clearTimeout(t); t=setTimeout
 function stepDone(id){
   if (id==="import") return !!(S.imp && S.imp.ok);
   if (id==="review") return !!(S.imp && S.imp.ok && S.imp.counts.error===0);
+  if (id==="mapping") return !!(S.map.data && S.map.data.summary.unmapped===0);
   if (id==="client") return !!S.profile && !S.pissues.some(i=>i.level==="error");
+  if (id==="generate") return !!(S.stm && S.stm.ok && S.stm.ready);
   return false;
 }
 function renderNav(){
   const nav = $("#nav"); nav.replaceChildren();
   STEPS.forEach((s,i)=>{
-    const locked = s.id==="review" && !(S.imp && S.imp.ok);
+    const locked = (s.id==="review" || s.id==="mapping") && !(S.imp && S.imp.ok);
     nav.append(h("button",{class:"step"+(S.step===s.id?" active":"")+(stepDone(s.id)?" done":""), disabled:locked,
       onclick:()=>go(s.id)},
       h("span",{class:"dot"}, stepDone(s.id)?"✓":i+1),
@@ -234,12 +238,14 @@ function renderTop(){
 async function go(step){
   S.step = step;
   if (step==="client" || step==="generate") await ensureProfile();
+  if (step==="mapping" && S.imp && S.imp.ok) await loadMapping();
+  if (step==="generate" && S.imp && S.imp.ok){ await loadMapping(); await loadStatements(); }
   render();
 }
 function render(){
   renderNav(); renderTop();
   const v = $("#view"); v.replaceChildren();
-  ({import:viewImport, review:viewReview, client:viewClient, generate:viewGenerate})[S.step](v);
+  ({import:viewImport, review:viewReview, mapping:viewMapping, client:viewClient, generate:viewGenerate})[S.step](v);
 }
 
 /* ---------- 1. import ---------- */
@@ -247,7 +253,7 @@ async function uploadFile(file){
   if (!file) return;
   S.busy = true; render();
   S.imp = await api("/api/import",{method:"POST",headers:{"X-Filename":encodeURIComponent(file.name)},body:file});
-  S.profile = null; S.pissues = []; S.fy = "";
+  S.profile = null; S.pissues = []; S.fy = ""; S.map.data = null; S.stm = null;
   if (S.imp.chosen) S.sel = {sheet:S.imp.chosen.sheet, reader:S.imp.chosen.reader};
   S.busy = false;
   if (S.imp.ok){ await ensureProfile(); }
@@ -257,7 +263,7 @@ async function reread(){
   S.busy = true; render();
   S.imp = await post("/api/reread", S.sel);
   if (S.imp.chosen) S.sel = {sheet:S.imp.chosen.sheet, reader:S.imp.chosen.reader};
-  S.profile = null;
+  S.profile = null; S.map.data = null; S.stm = null;
   S.busy = false;
   if (S.imp.ok) await ensureProfile();
   render();
@@ -349,7 +355,7 @@ function viewReview(v){
     h("a",{class:"btn ghost small",href:"/api/export/issues.csv?t="+TOKEN},"Download checks (CSV)"),
     h("a",{class:"btn ghost small",href:"/api/export/tb.json?t="+TOKEN},"Download standard data (JSON)"),
     h("span",{class:"spacer"}),
-    h("button",{class:"btn",onclick:()=>go("client")},"Next: Client details →")));
+    h("button",{class:"btn",onclick:()=>go("mapping")},"Next: Mapping →")));
   v.append(page);
 }
 function tabChecks(){
@@ -423,6 +429,66 @@ function tabGroups(){
       h("tr",{class:"grp"},h("td",{},"Total"),
         op?[h("td",{class:"num"},money(sum("odr"))),h("td",{class:"num"},money(sum("ocr")))]:null,
         h("td",{class:"num"},money(sum("dr"))),h("td",{class:"num"},money(sum("cr"))),h("td",{})))));
+}
+
+/* ---------- 2b. mapping ---------- */
+async function loadMapping(){ const r = await api("/api/mapping"); if (r.leaves) S.map.data = r; return r; }
+function targetLabel(id){ const t=(S.map.data.targets||[]).find(x=>x.id===id); return t?t.label:""; }
+function autoText(r){
+  if (!r.debit && !r.credit) return "choose a line";
+  return r.debit===r.credit ? targetLabel(r.debit) : targetLabel(r.debit)+" / "+targetLabel(r.credit);
+}
+async function setMapping(keys, target){
+  const y = $("#view").scrollTop;
+  const r = await post("/api/mapping/set",{keys, target:target||null, remember:true});
+  if (!r.ok){ toast(r.error||"Could not save the choice"); return; }
+  S.dirty = true; S.stm = null; await loadMapping(); render(); $("#view").scrollTop = y;
+}
+const side = n => n===0 ? "" : (n>0 ? " Dr" : " Cr");
+const dc = n => n ? money(Math.abs(n))+side(n) : "–";
+function viewMapping(v){
+  const d = S.map.data, M = S.map, page = h("div",{class:"page",style:"max-width:1180px"});
+  page.append(h("h1",{},"Map ledgers to notes"),
+    h("p",{class:"sub"},"Each ledger goes on a line of Notes 3 to 15 (balance sheet) or Notes 16 to 21 (profit and loss). Suggestions come from the Tally group and the ledger name. Change anything that is wrong; your choices are saved with the client and remembered for other clients."));
+  if (!d){ page.append(h("p",{},h("span",{class:"spin"})," Loading…")); v.append(page); return; }
+  const sm = d.summary;
+  page.append(h("div",{class:"chips"},
+    h("div",{class:"chip neutral"},h("b",{},sm.with_balance),h("span",{},"Ledgers with balances")),
+    sm.unmapped ? h("div",{class:"chip err"},h("b",{},sm.unmapped),h("span",{},"Need a line")) : h("div",{class:"chip info"},h("b",{},"0"),h("span",{},"Need a line")),
+    h("div",{class:"chip neutral"},h("b",{},sm.changed),h("span",{},"Changed by you"))));
+  const q = M.q.toLowerCase();
+  let rows = d.leaves.filter(r=>(!M.hide || r.has_balance)
+      && (M.filter==="all" || (M.filter==="need" && r.source==="none" && r.has_balance) || (M.filter==="changed" && r.source==="client"))
+      && (!q || (r.name+" "+r.group).toLowerCase().includes(q)));
+  const mk = (id,label)=>h("button",{class:M.filter===id?"on":"",onclick:()=>{M.filter=id;render();}},label);
+  const options = (cur, autoLabel)=>[h("option",{value:"",selected:cur===""},autoLabel),
+    d.sections.map(sec=>h("optgroup",{label:sec.title},sec.ids.map(id=>h("option",{value:id,selected:cur===id},targetLabel(id)))))];
+  const bulk = h("select",{style:"max-width:300px"},options("","Set all shown rows to…"));
+  page.append(h("div",{class:"tools"},
+    h("div",{class:"seg"},mk("all","All"),mk("need","Need a line"),mk("changed","Changed by you")),
+    h("input",{type:"search",placeholder:"Search ledgers or groups…",value:M.q,oninput:debounce(e=>{M.q=e.target.value;render();const i=$("#view input[type=search]");i&&(i.focus(),i.setSelectionRange(99,99));},250)}),
+    h("label",{class:"row",style:"font-weight:400;gap:6px"},h("input",{type:"checkbox",checked:M.hide,onchange:e=>{M.hide=e.target.checked;render();}}),"Hide ledgers with no balance"),
+    h("span",{class:"spacer"}), bulk,
+    h("button",{class:"btn ghost small",onclick:()=>{ if(!bulk.value){toast("Choose a line first");return;}
+      if (rows.length>20 && !confirm("Set "+rows.length+" ledgers to '"+targetLabel(bulk.value)+"'?")) return;
+      setMapping(rows.map(r=>r.key), bulk.value); }},"Apply")));
+  const chip = r => ({client:["badge info","Your choice"], memory:["badge info","Remembered"], rule:["badge","Auto"], none:["badge error","Needs a line"]})[r.source];
+  page.append(h("div",{class:"tbl scroll",style:"max-height:62vh"},h("table",{},
+    h("thead",{},h("tr",{},h("th",{},"Ledger"),
+      d.has_opening?h("th",{class:"num",style:"width:130px"},"Opening"):null,
+      h("th",{class:"num",style:"width:130px"},"Closing"),h("th",{style:"width:330px"},"Goes to"),h("th",{style:"width:100px"},""))),
+    h("tbody",{},rows.length ? rows.map(r=>{
+      const cur = ((r.source==="client"||r.source==="memory") && r.debit===r.credit) ? r.debit : "";
+      const c = chip(r);
+      return h("tr",{},
+        h("td",{},h("div",{},r.name),h("div",{class:"muted",style:"font-size:12px"},r.group)),
+        d.has_opening?h("td",{class:"num"},dc(r.open)):null, h("td",{class:"num"},dc(r.close)),
+        h("td",{},h("select",{onchange:e=>setMapping([r.key],e.target.value)},options(cur,(r.source==="none"?"\u2014 choose a line \u2014":"Auto: "+autoText(r))))),
+        h("td",{},h("span",{class:c[0]},c[1])));
+    }) : h("tr",{},h("td",{colspan:5,class:"muted"},"Nothing matches this filter."))))));
+  page.append(h("div",{class:"row",style:"margin-top:16px"},h("span",{class:"spacer"}),
+    h("button",{class:"btn",onclick:()=>go("client")},"Next: Client details →")));
+  v.append(page);
 }
 
 /* ---------- 3. client details ---------- */
@@ -666,24 +732,78 @@ function drawUpdates(){
       h("div",{class:"row",style:"justify-content:flex-end"},h("button",{class:"btn",onclick:()=>{save(); m.replaceChildren();}},"Done")))));
 }
 
-/* ---------- 4. generate ---------- */
+/* ---------- 4. statements ---------- */
+async function loadStatements(){ S.stm = await api("/api/statements"); }
+const acct = n => (n===null||n===undefined||n===0) ? "\u2013" : (n<0 ? "("+money(-n)+")" : money(n));
 function viewGenerate(v){
-  const imp = S.imp, page = h("div",{class:"page"});
-  page.append(h("h1",{},"Generate"),h("p",{class:"sub"},"Everything needed before the statements can be produced."));
+  const page = h("div",{class:"page",style:"max-width:1100px"});
+  page.append(h("h1",{},"Statements"),h("p",{class:"sub"},"The 13 balance sheet notes are built from your mapped ledgers, and the Balance Sheet takes each note\u2019s total."));
+  if (!S.imp || !S.imp.ok){ page.append(h("div",{class:"banner info"},"Import a trial balance first.")); v.append(page); return; }
+  const st = S.stm;
+  if (!st || !st.ok){ page.append(h("div",{class:"banner err"},(st&&st.error)||"Could not build the statements.")); v.append(page); return; }
+  const errs = st.checks.filter(c=>c.severity==="error");
+  if (st.ready) page.append(h("div",{class:"banner ok"},"\u2713 The balance sheet balances at \u20b9 "+money(st.balance_sheet.total_assets.cy)+(st.has_previous_year?" and the previous year balances too.":".")));
+  else page.append(h("div",{class:"banner err"},h("div",{},h("b",{},"The balance sheet is not ready."),errs.map(c=>h("div",{style:"margin-top:4px"},c.message)),
+      h("button",{class:"btn small",style:"margin-top:8px",onclick:()=>go("mapping")},"Go to Mapping"))));
   const perr = S.pissues.filter(i=>i.level==="error");
-  const items = [
-    [imp&&imp.ok?"ok":"bad","Trial balance imported", imp&&imp.ok?imp.file+" · "+imp.meta.ledgers+" ledgers":"Go to Import and choose the file."],
-    [!imp||!imp.ok?"wait":imp.counts.error?"warn":"ok","Import checks",
-      !imp||!imp.ok?"Waiting for the import.":imp.counts.error?pl(imp.counts.error,"error")+" to look at before relying on the numbers (they can be fixed with adjustment entries later).":"No errors."],
-    [perr.length?"bad":"ok","Client details", perr.length?pl(perr.length,"required item")+" missing, for example: "+perr.slice(0,3).map(i=>i.message).join(" "):"Complete."],
-  ];
-  page.append(h("div",{class:"card"},items.map(([k,t,d])=>h("div",{class:"check"},
-    h("span",{class:"ico "+k},({ok:"✓",bad:"✕",warn:"!",wait:"…"})[k]),h("div",{},h("b",{},t),h("div",{class:"muted"},d))))));
-  page.append(h("div",{class:"card"},h("h2",{},"Statements"),
-    h("p",{class:"muted",style:"margin:0 0 12px"},"Generating the balance sheet, profit and loss, notes, depreciation and tax computation is the next stage of the app. Your imported data and client details are ready for it."),
-    h("button",{class:"btn",disabled:true},"Generate statements (not available yet)")));
-  page.append(h("div",{class:"row"},h("button",{class:"btn ghost",onclick:()=>go("client")},"← Back to client details")));
+  const tabs = h("div",{class:"tabs"});
+  [["bs","Balance sheet"],["notes","Notes 3\u201315"],["checks","Checks ("+st.checks.length+")"]].forEach(([id,label])=>
+    tabs.append(h("button",{class:"tab"+(S.stab===id?" active":""),onclick:()=>{S.stab=id;render();}},label)));
+  page.append(tabs);
+  page.append(({bs:tabBS,notes:tabNotes,checks:tabStmChecks})[S.stab](st));
+  page.append(h("div",{class:"row",style:"margin-top:16px"},h("button",{class:"btn ghost",onclick:()=>go("client")},"\u2190 Client details"),
+    perr.length?h("span",{class:"badge error"},"Client details: "+pl(perr.length,"item")+" to fix"):h("span",{class:"badge info"},"Client details complete"),
+    h("span",{class:"spacer"}),h("span",{class:"muted"},"Excel and PDF output, the profit and loss, depreciation and tax come in the next releases.")));
   v.append(page);
+}
+function bsTable(title, rows, total, st){
+  const py = st.has_previous_year;
+  return h("div",{class:"tbl",style:"margin-bottom:16px"},h("table",{},
+    h("thead",{},h("tr",{},h("th",{},title),h("th",{class:"num",style:"width:70px"},"Note"),
+      h("th",{class:"num",style:"width:170px"},st.cy_label||"Current year"),h("th",{class:"num",style:"width:170px"},py?(st.py_label||"Previous year"):"Previous year"))),
+    h("tbody",{},rows.map(r=>r.kind==="head"
+        ? h("tr",{class:"grp"},h("td",{colspan:4},r.label))
+        : h("tr",{},h("td",{style:"padding-left:28px"},r.label),h("td",{class:"num"},r.note||""),h("td",{class:"num"},acct(r.cy)),h("td",{class:"num"},py?acct(r.py):"n/a"))),
+      h("tr",{class:"grp"},h("td",{},"Total"),h("td",{}),h("td",{class:"num"},acct(total.cy)),h("td",{class:"num"},py?acct(total.py):"n/a")))));
+}
+function tabBS(st){
+  const b = st.balance_sheet, w = h("div");
+  w.append(bsTable("EQUITY AND LIABILITIES", b.liabilities, b.total_liabilities, st), bsTable("ASSETS", b.assets, b.total_assets, st));
+  if (st.reserve_case==="included") w.append(h("p",{class:"muted"},"Reserves and surplus already contain this year\u2019s result, so the profit of \u20b9 "+money(st.result_before_tax)+" before tax is not added again."));
+  if (st.reserve_case==="added") w.append(h("p",{class:"muted"},"This year\u2019s profit of \u20b9 "+money(st.result_before_tax)+" before tax has been added to Reserves and surplus (Note 4)."));
+  return w;
+}
+function tabNotes(st){
+  const w = h("div"), py = st.has_previous_year;
+  st.notes.forEach(n=>{
+    const nil = !n.lines.length && !n.cy && !n.py;
+    const rows = [];
+    n.lines.forEach(l=>{
+      const id = n.no+":"+l.id, open = S.open2.has(id), mem = l.members||[];
+      rows.push(h("tr",{style:mem.length?"cursor:pointer":""},
+        h("td",{onclick:mem.length?()=>{open?S.open2.delete(id):S.open2.add(id);render();}:null},
+          mem.length?h("span",{class:"tog"},open?"\u25be":"\u25b8"):h("span",{class:"tog"}),l.label),
+        h("td",{class:"num"},acct(l.cy)),h("td",{class:"num"},py?(l.py===null?"":acct(l.py)):"n/a")));
+      if (open) mem.forEach(m=>rows.push(h("tr",{},h("td",{style:"padding-left:56px;font-size:13px"},m.name,h("span",{class:"muted"},m.path?"  \u00b7 "+m.path:"")),
+        h("td",{class:"num",style:"font-size:13px"},acct(m.cy)),h("td",{class:"num",style:"font-size:13px"},py?acct(m.py):"n/a"))));
+    });
+    if (n.ledgers && n.ledgers.length){
+      const id = n.no+":ledgers", open = S.open2.has(id);
+      rows.push(h("tr",{style:"cursor:pointer"},h("td",{onclick:()=>{open?S.open2.delete(id):S.open2.add(id);render();},class:"muted"},
+        h("span",{class:"tog"},open?"\u25be":"\u25b8"),"Ledgers in this note"),h("td",{}),h("td",{})));
+      if (open) n.ledgers.forEach(m=>rows.push(h("tr",{},h("td",{style:"padding-left:56px;font-size:13px"},m.name),
+        h("td",{class:"num",style:"font-size:13px"},acct(m.cy)),h("td",{class:"num",style:"font-size:13px"},py?acct(m.py):"n/a"))));
+    }
+    w.append(h("div",{class:"card",style:"padding:14px 16px"},
+      h("h2",{style:"margin-bottom:6px"},"Note "+n.no+" \u2013 "+n.title,nil?h("span",{class:"muted",style:"font-weight:400"},"   Nil"):null),
+      nil?null:h("table",{},h("thead",{},h("tr",{},h("th",{},""),h("th",{class:"num",style:"width:170px"},st.cy_label||"Current year"),h("th",{class:"num",style:"width:170px"},py?(st.py_label||"Previous year"):"Previous year"))),
+        h("tbody",{},rows,h("tr",{class:"grp"},h("td",{},"Total"),h("td",{class:"num"},acct(n.cy)),h("td",{class:"num"},py?acct(n.py):"n/a"))))));
+  });
+  return w;
+}
+function tabStmChecks(st){
+  return h("div",{class:"tbl"},h("table",{},h("thead",{},h("tr",{},h("th",{style:"width:90px"},"Level"),h("th",{style:"width:210px"},"Check"),h("th",{},"What was found"))),
+    h("tbody",{},st.checks.map(c=>h("tr",{},h("td",{},h("span",{class:"badge "+c.severity},({error:"Error",warning:"Warning",info:"Note"})[c.severity])),h("td",{},h("code",{},c.code)),h("td",{},c.message))))));
 }
 
 /* ---------- start ---------- */

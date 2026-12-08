@@ -231,6 +231,7 @@ class PackagedProgramLayout(unittest.TestCase):
         text = out.read_text()
         self.assertIn("page served", text)
         self.assertIn("trial balance imported", text)
+        self.assertIn("notes and balance sheet built", text)
         self.assertTrue(text.strip().endswith("OK"))
 
     def test_self_test_from_source(self):

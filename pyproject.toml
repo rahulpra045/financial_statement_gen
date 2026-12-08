@@ -1,6 +1,6 @@
 [project]
 name = "fsgen"
-version = "0.5.0"
+version = "0.5.1"
 description = "Financial statement generator: reads Tally trial balances in multiple formats"
 requires-python = ">=3.10"
 dependencies = ["openpyxl>=3.1"]
@@ -19,4 +19,4 @@ build-backend = "setuptools.build_meta"
 include = ["fsgen*"]
 
 [tool.setuptools.package-data]
-fsgen = ["ui/*.html"]
+fsgen = ["ui/*.html", "rules/*.json"]
